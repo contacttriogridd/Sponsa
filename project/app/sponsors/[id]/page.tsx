@@ -1,5 +1,6 @@
 'use client';
 
+import { purposeSuffix } from '@/lib/donation-purpose';
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -474,7 +475,7 @@ export default function SponsorDetailPage() {
                 <Card key={d.id} className="p-4">
                   <div className="flex items-center justify-between gap-3">
                     <div>
-                      <div className="font-medium">{d.occasion_name || 'Donation'}</div>
+                      <div className="font-medium">{d.occasion_name || 'Donation'}{purposeSuffix(d) && <span className="font-normal text-muted-foreground">{purposeSuffix(d)}</span>}</div>
                       <div className="text-sm text-muted-foreground">
                         {formatDate(d.donation_date)}
                         {` · ${normalizeDonationType(d.type)}`}

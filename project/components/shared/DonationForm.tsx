@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Save, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from './DatePicker';
@@ -15,6 +15,7 @@ import { CATEGORY_META, DONATION_CATEGORIES, PAYMENT_MODES, categoryOf, type Don
 import { notifyDrawerDataChanged } from '@/lib/drawer-store';
 import { autoAcknowledge } from '@/components/shared/AcknowledgmentButton';
 import { useAuth } from '@/lib/auth-context';
+import { DONATION_REASONS, REASON_META, donorWithPurpose, inNameOfOptions, reasonForCategory } from '@/lib/donation-purpose';
 
 // food_quantity / food_description columns hold the item details for every donation type.
 const QUANTITY_HINTS: Record<string, string> = {
@@ -78,12 +79,44 @@ export function DonationForm({
     sponsor_category: (donation ? categoryOf(donation) : defaultCategory || (sponsorType === 'monthly' ? 'Monthly' : 'General')) as DonationCategory,
     occasion_date: donation?.occasion_date || occasionDate || '',
     walkin_name: donation?.sponsor_type === 'walkin' ? donation.sponsor_name || '' : '',
+    in_name_of: donation?.in_name_of || '',
+    reason: donation?.reason || (donation ? '' : reasonForCategory(defaultCategory || (sponsorType === 'monthly' ? 'Monthly' : 'General'))),
+    reason_detail: donation?.reason_detail || '',
   });
+  const [reasonTouched, setReasonTouched] = useState(!!donation?.reason);
+  const [namePicks, setNamePicks] = useState<string[]>([]);
+
+  // Quick picks for "In the name of": the sponsor's saved family members and occasion people.
+  useEffect(() => {
+    if (!sponsorId || sponsorType === 'walkin') return;
+    let cancelled = false;
+    (async () => {
+      const names: (string | null)[] = [];
+      if (sponsorType === 'monthly') {
+        const { data } = await supabase.from('monthly_family_members').select('name').eq('monthly_sponsor_id', sponsorId);
+        names.push(...(data || []).map((r: { name: string | null }) => r.name));
+      } else {
+        const [fam, occ] = await Promise.all([
+          supabase.from('family_members').select('full_name').eq('sponsor_id', sponsorId),
+          supabase.from('special_occasions').select('person_name').eq('sponsor_id', sponsorId),
+        ]);
+        names.push(...(fam.data || []).map((r: { full_name: string | null }) => r.full_name));
+        names.push(...(occ.data || []).map((r: { person_name: string | null }) => r.person_name));
+      }
+      if (!cancelled) setNamePicks(inNameOfOptions(sponsorName || '', names));
+    })();
+    return () => { cancelled = true; };
+  }, [sponsorId, sponsorType, sponsorName]);
 
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const set = (key: string, value: string) => setForm((f) => ({ ...f, [key]: value }));
+  const set = (key: string, value: string) => setForm((f) => ({
+    ...f,
+    [key]: value,
+    // The reason follows the category until it is picked by hand.
+    ...(key === 'sponsor_category' && !reasonTouched ? { reason: reasonForCategory(value) } : {}),
+  }));
   const isFood = form.type === 'Food';
   const isMoney = form.type === 'Money';
 
@@ -92,6 +125,7 @@ export function DonationForm({
     if (form.amount && isNaN(Number(form.amount))) { setError('Enter a valid value.'); return; }
     const walkin = sponsorType === 'walkin';
     if (walkin && !form.walkin_name.trim()) { setError("Enter the donor's name (or \"Anonymous\")."); return; }
+    if (form.reason === 'Other' && !form.reason_detail.trim()) { setError('Reason is "Other": please say what the occasion is.'); return; }
     setBusy(true); setError('');
 
     const monthly = sponsorType === 'monthly';
@@ -105,6 +139,9 @@ export function DonationForm({
       sponsorship_request_id: sponsorshipRequestId || null,
       occasion_id: occasionId || null,
       occasion_name: form.occasion_name || null,
+      in_name_of: form.in_name_of.trim() || null,
+      reason: form.reason || null,
+      reason_detail: form.reason_detail.trim() || null,
       donation_date: form.donation_date,
       type: form.type || null,
       amount: Number(form.amount) || 0,
@@ -129,6 +166,11 @@ export function DonationForm({
       ? supabase.from('donations').update(row).eq('id', donation!.id).select().single()
       : supabase.from('donations').insert(row).select().single());
     const { data, error: err } = await save(editRow);
+    if (err?.code === 'PGRST204' && /'(in_name_of|reason|reason_detail)'/.test(err.message)) {
+      setBusy(false);
+      setError('"In the name of" and "Reason" need database migration 00033. Run it in the Supabase SQL Editor, then try again.');
+      return;
+    }
     if (err?.code === 'PGRST204' && /'(sponsor_category|occasion_date|sponsor_name)'/.test(err.message)) {
       setBusy(false);
       setError('Recording donations needs database migration 00027. Run it in the Supabase SQL Editor, then try again.');
@@ -179,7 +221,7 @@ export function DonationForm({
       {sponsorName && sponsorType !== 'walkin' && (
         <div className="p-3 rounded-lg bg-muted text-sm">
           <span className="text-muted-foreground">Sponsor: </span>
-          <span className="font-medium">{sponsorName}</span>
+          <span className="font-medium">{donorWithPurpose(sponsorName, form)}</span>
           {form.occasion_name && <><span className="text-muted-foreground"> · Occasion: </span><span className="font-medium">{form.occasion_name}</span></>}
         </div>
       )}
@@ -208,6 +250,40 @@ export function DonationForm({
               {DONATION_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{CATEGORY_META[c].icon} {c} · {CATEGORY_META[c].ta}</SelectItem>)}
             </SelectContent>
           </Select>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="in-name-of">In the name of <span className="text-muted-foreground font-normal">(optional)</span></Label>
+          <Input id="in-name-of" value={form.in_name_of} onChange={(e) => set('in_name_of', e.target.value)} placeholder="e.g. Amma, Late Sri Raman" />
+          {namePicks.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {namePicks.map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => set('in_name_of', form.in_name_of === n ? '' : n)}
+                  className={`rounded-full border px-2.5 py-0.5 text-xs ${form.in_name_of === n ? 'border-primary bg-primary/10 text-primary' : 'border-input text-muted-foreground hover:text-foreground'}`}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="space-y-1.5">
+          <Label>Reason / Occasion</Label>
+          <Select value={form.reason || 'none'} onValueChange={(v) => { setReasonTouched(true); set('reason', v === 'none' ? '' : v); }}>
+            <SelectTrigger aria-label="Reason / Occasion"><SelectValue placeholder="Select reason" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">— Not set —</SelectItem>
+              {DONATION_REASONS.map((r) => <SelectItem key={r} value={r}>{REASON_META[r].icon} {r} · {REASON_META[r].ta}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Input
+            value={form.reason_detail}
+            onChange={(e) => set('reason_detail', e.target.value)}
+            placeholder={form.reason === 'Other' ? 'What is the occasion? *' : 'Details (optional), e.g. 60th birthday'}
+            aria-label="Reason details"
+          />
         </div>
         <div className="space-y-1.5">
           <Label>Donation Date</Label>

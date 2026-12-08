@@ -6,6 +6,7 @@
 import { categoryOf } from '@/lib/donations';
 import { formatDateLabel } from '@/lib/messaging';
 import { normalizePhone } from '@/lib/phone';
+import { purposeValues } from '@/lib/donation-purpose';
 
 export interface AckRecipient {
   name: string;
@@ -25,8 +26,13 @@ export function ackRecipientFrom(row: Record<string, unknown> | null | undefined
   };
 }
 
+/**
+ * {{in_name_of}} and {{reason}} come from the donation's "In the name of" and
+ * "Reason / Occasion". With no name, " — for {{in_name_of}}" is dropped; with
+ * no reason, the category is shown in its place (as before).
+ */
 export const ACK_TEMPLATE =
-  'Donation received: ₹{{amount}} from {{sponsor_name}} ({{sponsor_category}}) on {{donation_date}} via {{payment_mode}}. Receipt No: {{receipt_no}}. Recorded by {{recorded_by}}.';
+  'Donation received: ₹{{amount}} from {{sponsor_name}} — for {{in_name_of}} ({{reason}}) on {{donation_date}} via {{payment_mode}}. Receipt No: {{receipt_no}}. Recorded by {{recorded_by}}.';
 
 interface AckDonation {
   amount: number | string | null;
@@ -37,9 +43,12 @@ interface AckDonation {
   sponsor_type?: string | null;
   monthly_sponsor_id?: string | null;
   type?: string | null;
+  in_name_of?: string | null;
+  reason?: string | null;
+  reason_detail?: string | null;
 }
 
-/** "Donation received: ₹5,000 from Ravi (Birthday) on 21 Nov 2026 via UPI. Receipt No: VPT-2026-00012. Recorded by Priya." */
+/** "Donation received: ₹5,000 from Ravi — for Amma (Birthday) on 21 Nov 2026 via UPI. Receipt No: VPT-2026-00012. Recorded by Priya." */
 export function buildAckMessage(d: AckDonation, sponsorName: string, recordedBy: string): string {
   const amount = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(Number(d.amount) || 0);
   const values: Record<string, string> = {
@@ -51,7 +60,11 @@ export function buildAckMessage(d: AckDonation, sponsorName: string, recordedBy:
     receipt_no: d.receipt_number || '—',
     recorded_by: recordedBy.trim() || 'VP TRUST',
   };
-  return ACK_TEMPLATE.replace(/\{\{\s*(\w+)\s*\}\}/g, (_m, k: string) => values[k] ?? '');
+  const purpose = purposeValues(d);
+  values.in_name_of = purpose.in_name_of;
+  values.reason = purpose.reason || values.sponsor_category;
+  const template = values.in_name_of ? ACK_TEMPLATE : ACK_TEMPLATE.replace(/\s*—\s*for\s*\{\{\s*in_name_of\s*\}\}/, '');
+  return template.replace(/\{\{\s*(\w+)\s*\}\}/g, (_m, k: string) => values[k] ?? '');
 }
 
 export const ACK_STATUS_LABELS: Record<string, string> = { sent: 'Sent', failed: 'Failed', pending: 'Pending' };

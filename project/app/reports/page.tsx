@@ -1,5 +1,6 @@
 'use client';
 
+import { reasonLabel } from '@/lib/donation-purpose';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Download, BarChart3, Users, Gift, HandHeart } from 'lucide-react';
@@ -92,9 +93,10 @@ export default function ReportsPage() {
       ({ data } = await supabase.from('donations').select('*, sponsors(full_name, phone, whatsapp)').order('donation_date', { ascending: false }));
     }
     downloadCsv([
-      ['Donation Date', 'Sponsor Name', 'Phone', 'Category', 'Donation Type', 'Monthly Sponsor', 'Occasion / Note', 'Amount (₹)', 'Payment Mode', 'Receipt No', 'People Helped'],
+      ['Donation Date', 'Sponsor Name', 'In the name of', 'Reason / Occasion', 'Phone', 'Category', 'Donation Type', 'Monthly Sponsor', 'Occasion / Note', 'Amount (₹)', 'Payment Mode', 'Receipt No', 'People Helped'],
       ...(data || []).map((d: any) => [
         ddmmyyyy(d.donation_date), d.sponsors?.full_name || d.monthly_sponsors?.name || d.sponsor_name || 'Anonymous',
+        d.in_name_of || '', reasonLabel(d),
         exportPhone(d.sponsors?.whatsapp || d.sponsors?.phone || d.monthly_sponsors?.phone), categoryOf(d), normalizeDonationType(d.type),
         d.sponsor_type === 'monthly' || d.monthly_sponsor_id ? 'Yes' : 'No', [d.occasion_name, d.notes].filter(Boolean).join(' — '),
         plainAmount(d.amount), d.payment_method, d.receipt_number, d.people_helped || 0,

@@ -1,5 +1,6 @@
 'use client';
 
+import { donorWithPurpose, purposeSuffix } from '@/lib/donation-purpose';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Edit, Gift, Plus, Trash2 } from 'lucide-react';
@@ -78,7 +79,7 @@ export default function DonationsPage() {
   // Everything except the category filter: the chips show each category's share of this.
   const base = useMemo(() => items.filter((d) => {
     const q = query.toLowerCase();
-    const matchQuery = !q || donorName(d).toLowerCase().includes(q) || d.occasion_name?.toLowerCase().includes(q) || d.receipt_number?.toLowerCase().includes(q);
+    const matchQuery = !q || donorWithPurpose(donorName(d), d).toLowerCase().includes(q) || d.occasion_name?.toLowerCase().includes(q) || d.receipt_number?.toLowerCase().includes(q);
     const thanked = thanksStatus(d, logs).sent;
     const matchThanks = thanksFilter === 'all' || (thanksFilter === 'sent' ? thanked : !thanked);
     return inPeriod(d.donation_date) && matchQuery && matchThanks;
@@ -171,6 +172,7 @@ export default function DonationsPage() {
                         ) : (
                           <span className="font-semibold">{donorName(d)}</span>
                         )}
+                        {purposeSuffix(d) && <span className="text-sm text-muted-foreground">{purposeSuffix(d).replace(/^ /, '')}</span>}
                         <Badge variant="secondary" className="text-xs font-normal">{CATEGORY_META[categoryOf(d)].icon} {categoryOf(d)}</Badge>
                         {d.sponsor_type === 'walkin' && <Badge variant="outline" className="text-xs">Walk-in</Badge>}
                         <Badge variant="outline" className="text-xs">{normalizeDonationType(d.type)}</Badge>
@@ -197,7 +199,7 @@ export default function DonationsPage() {
                       <Button variant="ghost" size="icon" className="text-destructive" aria-label="Delete donation"
                         onClick={() => setDeleting({
                           kind: 'donation', id: d.id, sponsor_id: d.sponsor_id, amount: d.amount, people_helped: d.people_helped,
-                          label: `${donorName(d)} — ${formatCurrency(Number(d.amount))} on ${formatDate(d.donation_date)}`,
+                          label: `${donorWithPurpose(donorName(d), d)} — ${formatCurrency(Number(d.amount))} on ${formatDate(d.donation_date)}`,
                         })}>
                         <Trash2 className="h-4 w-4" />
                       </Button>

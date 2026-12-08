@@ -1,5 +1,6 @@
 'use client';
 
+import { purposeSuffix } from '@/lib/donation-purpose';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { CalendarPlus, CheckCircle2, Edit, ExternalLink, ListPlus, Mail, MapPin, MessageCircle, Phone, Send } from 'lucide-react';
@@ -191,7 +192,7 @@ export function SponsorDetailDrawer({ sponsorId, occasionId, open }: { sponsorId
       })),
       ...data.donations.map((d) => ({
         key: `d-${d.id}`, kind: 'Donation', date: d.donation_date,
-        amount: d.amount, title: d.occasion_name || `${normalizeDonationType(d.type)} donation`, status: d.status,
+        amount: d.amount, title: `${d.occasion_name || `${normalizeDonationType(d.type)} donation`}${purposeSuffix(d)}`, status: d.status,
       })),
     ].sort((a, b) => b.date.localeCompare(a.date));
   }, [data]);

@@ -219,6 +219,10 @@ export interface Donation {
   sponsorship_request_id: string | null;
   occasion_id: string | null;
   occasion_name: string | null;
+  /** Who the donation is for, and why (migration 00033). */
+  in_name_of?: string | null;
+  reason?: string | null;
+  reason_detail?: string | null;
   donation_date: string;
   type: string | null;
   amount: number;

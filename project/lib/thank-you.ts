@@ -1,4 +1,5 @@
 import { formatCurrency, normalizeDonationType } from '@/lib/constants';
+import { REASON_META, reasonLabel, type DonationReason, type PurposeFields } from '@/lib/donation-purpose';
 import { buildSmsLink, normalizePhone } from '@/lib/phone';
 import type { OrganizationNames } from '@/lib/organization';
 import type { Donation, Sponsor } from '@/lib/types';
@@ -48,7 +49,7 @@ export const THANK_YOU_TEMPLATE_TA = `🙏  மக்கள் சேவைய�
 export const THANK_YOU_DEFAULTS: Record<ThankYouLanguage, string> = { en: THANK_YOU_TEMPLATE_EN, ta: THANK_YOU_TEMPLATE_TA };
 
 /** Placeholders offered in the template editor. */
-export const THANK_YOU_PLACEHOLDERS = ['{{sponsor_name}}', '{{amount}}', '{{donation_date}}', '{{organization_name}}'] as const;
+export const THANK_YOU_PLACEHOLDERS = ['{{sponsor_name}}', '{{amount}}', '{{donation_date}}', '{{organization_name}}', '{{in_name_of}}', '{{reason}}'] as const;
 
 export const DEFAULT_DONATION_PURPOSE_TA = 'ஆதரவற்ற முதியவர்களுக்கான அன்னதான உணவு';
 export const THANK_YOU_EMAIL_SUBJECT = 'Thank you for your donation - VP TRUST';
@@ -116,7 +117,7 @@ export function thanksLanguageChoice(userChoice: unknown, orgDefault: unknown): 
  */
 export function thankYouData(
   sponsor: Pick<Sponsor, 'full_name' | 'preferred_name'>,
-  donation: Pick<Donation, 'donation_date' | 'type' | 'amount'>,
+  donation: Pick<Donation, 'donation_date' | 'type' | 'amount'> & PurposeFields,
   organization: OrganizationNames,
   language: ThankYouLanguage,
 ): Record<string, string> {
@@ -131,14 +132,25 @@ export function thankYouData(
     organization_name: language === 'en' ? organization.org_name_en : organization.org_name_ta,
     organization_name_en: organization.org_name_en,
     organization_name_ta: organization.org_name_ta,
+    // "In the name of" falls back to the sponsor; the reason to a general donation.
+    in_name_of: donation.in_name_of?.trim() || name,
+    reason: reasonText(donation, language),
   };
+}
+
+/** {{reason}}: the Tamil name for a listed reason in Tamil notes, else the label as saved. */
+function reasonText(d: PurposeFields, language: ThankYouLanguage): string {
+  const label = reasonLabel(d);
+  if (!label) return language === 'ta' ? REASON_META['General Donation'].ta : 'General Donation';
+  if (language === 'ta' && d.reason && !d.reason_detail?.trim() && d.reason in REASON_META) return REASON_META[d.reason as DonationReason].ta;
+  return label;
 }
 
 /** The filled message: one language, or for "Both" the Tamil note, a divider, then the English note. */
 export function buildThankYouMessage(
   templates: Record<ThankYouLanguage, string>,
   sponsor: Pick<Sponsor, 'full_name' | 'preferred_name'>,
-  donation: Pick<Donation, 'donation_date' | 'type' | 'amount'>,
+  donation: Pick<Donation, 'donation_date' | 'type' | 'amount'> & PurposeFields,
   organization: OrganizationNames,
   choice: ThanksLanguageChoice,
 ): string {
