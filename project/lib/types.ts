@@ -26,6 +26,8 @@ export interface OrganizationSettings {
   org_name_ta?: string | null;
   /** Added by migration 00011: days before a star day / payment day to remind. */
   star_reminder_days?: number | null;
+  /** Added by migration 00034: days before Amavasai / Pournami that monthly reminders show. */
+  lunar_reminder_days?: number | null;
   /** Donation thank-you template; added by migration 00014 (null = built-in text). */
   thank_you_template?: string | null;
   /** English / Tamil thank-you notes (migration 00021). */
@@ -350,6 +352,8 @@ export interface MonthlySponsor {
   payment_mode?: PaymentMode | null;
   /** Monthly Event sponsorship (migration 00026): the calendar events this sponsor gives on. */
   sponsor_events?: SponsorEvent[];
+  /** Monthly reminder: payment day or Amavasai / Pournami (migration 00034). */
+  reminder_recurrence?: 'monthly' | 'amavasai' | 'pournami' | null;
   /** Set when this entry is a family member's star day, built from monthly_family_members. */
   family_of?: { parentId: string; parentName: string; relationship: string; memberId: string } | null;
   /** Set when an admin deleted a sponsor who has donation history (migration 00027). */

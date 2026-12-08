@@ -17,6 +17,7 @@ import { useAuth } from '@/lib/auth-context';
 import { REMINDER_INTERVAL_OPTIONS } from '@/lib/constants';
 import { organizationNamesFrom } from '@/lib/organization';
 import { DEFAULT_STAR_REMINDER_DAYS } from '@/lib/monthly-sponsors';
+import { DEFAULT_LUNAR_REMINDER_DAYS } from '@/lib/monthly-reminders';
 import { formatSentAt, messagingSettingsFrom, type MessagingSettings } from '@/lib/messaging';
 import { clearWishContext } from '@/lib/star-wish';
 import { isWhatsAppConfigured } from '@/lib/whatsapp';
@@ -34,6 +35,7 @@ export default function SettingsPage() {
   const [form, setForm] = useState({ name: '', phone: '', email: '', address: '', city: '', state: '', timezone: 'Asia/Kolkata', currency: 'INR' });
   const [intervals, setIntervals] = useState<number[]>([7, 3, 1, 0]);
   const [starReminderDays, setStarReminderDays] = useState(String(DEFAULT_STAR_REMINDER_DAYS));
+  const [lunarReminderDays, setLunarReminderDays] = useState(String(DEFAULT_LUNAR_REMINDER_DAYS));
   const [messaging, setMessaging] = useState<MessagingSettings>(messagingSettingsFrom(null));
   const [lastSummary, setLastSummary] = useState<string | null>(null);
   const [apiReady, setApiReady] = useState(false);
@@ -58,6 +60,7 @@ export default function SettingsPage() {
         setIntervals(data.reminder_intervals || [7, 3, 1, 0]);
         setNames(organizationNamesFrom(data));
         setStarReminderDays(String(data.star_reminder_days ?? DEFAULT_STAR_REMINDER_DAYS));
+        setLunarReminderDays(String(data.lunar_reminder_days ?? DEFAULT_LUNAR_REMINDER_DAYS));
         setMessaging(messagingSettingsFrom(data));
       }
     })();
@@ -88,6 +91,7 @@ export default function SettingsPage() {
     const starDays = Math.min(15, Math.max(0, Math.round(Number(starReminderDays) || 0)));
     let payload: Record<string, unknown> = {
       ...form, phone: orgPhone.value, ...orgNames, name: orgNames.org_name_en || form.name, reminder_intervals: intervals, star_reminder_days: starDays,
+      lunar_reminder_days: Math.min(15, Math.max(0, Math.round(Number(lunarReminderDays) || 0))),
       admin_whatsapp_number: adminNumber,
       admin_name: messaging.adminName.trim() || 'Admin',
       notify_admin_default: messaging.notifyAdminDefault,
@@ -102,6 +106,7 @@ export default function SettingsPage() {
     const optional: { columns: string[]; migration: string; what: string }[] = [
       { columns: ['org_name_en', 'org_name_ta'], migration: '00009', what: 'the organization names' },
       { columns: ['star_reminder_days'], migration: '00011', what: 'the star day reminder days' },
+      { columns: ['lunar_reminder_days'], migration: '00034', what: 'the Amavasai / Pournami reminder days' },
       { columns: ['admin_whatsapp_number', 'admin_name', 'notify_admin_default', 'daily_summary_enabled', 'daily_summary_time', 'whatsapp_send_mode'], migration: '00016', what: 'the admin settings' },
     ];
     const skipped: string[] = [];
@@ -223,6 +228,13 @@ export default function SettingsPage() {
           <div className="space-y-1.5 max-w-[12rem]">
             <Label htmlFor="star-reminder-days">Days before</Label>
             <Input id="star-reminder-days" type="number" min="0" max="15" inputMode="numeric" value={starReminderDays} onChange={(e) => setStarReminderDays(e.target.value)} />
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Monthly sponsors who give on Amavasai (அமாவாசை) or Pournami (பௌர்ணமி) appear on the dashboard&apos;s Monthly Reminders Due panel this many days before the date.
+          </p>
+          <div className="space-y-1.5 max-w-[12rem]">
+            <Label htmlFor="lunar-reminder-days">Amavasai / Pournami: days before</Label>
+            <Input id="lunar-reminder-days" type="number" min="0" max="15" inputMode="numeric" value={lunarReminderDays} onChange={(e) => setLunarReminderDays(e.target.value)} />
           </div>
         </Card>
 

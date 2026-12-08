@@ -1,5 +1,6 @@
 'use client';
 
+import { RECURRENCE_OPTIONS, recurrenceOf, type ReminderRecurrence } from '@/lib/monthly-reminders';
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Save, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -48,6 +49,7 @@ export function MonthlySponsorForm({ sponsor, onSaved, onCancel }: MonthlySponso
     notes: sponsor?.notes || '',
     sponsor_id: sponsor?.sponsor_id || NO_SPONSOR,
     relationship: sponsor?.relationship || '',
+    reminder_recurrence: recurrenceOf(sponsor || {}) as ReminderRecurrence,
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -101,6 +103,7 @@ export function MonthlySponsorForm({ sponsor, onSaved, onCancel }: MonthlySponso
       sponsor_id: form.sponsor_id === NO_SPONSOR ? null : form.sponsor_id,
       relationship: form.sponsor_id === NO_SPONSOR ? null : form.relationship.trim() || null,
       sponsor_events: sponsorEventsFromDrafts(events),
+      reminder_recurrence: form.reminder_recurrence,
     };
     // A new sponsor and their family save together in one transaction (migration 00020).
     if (!sponsor) {
@@ -109,7 +112,14 @@ export function MonthlySponsorForm({ sponsor, onSaved, onCancel }: MonthlySponso
         p_sponsor: sponsorRow,
         p_members: familyDrafts.map(({ localId: _l, ...m }) => familyMemberRow(m)),
       });
-      if (!rpcErr) { setBusy(false); onSaved(data as MonthlySponsor); return; }
+      if (!rpcErr) {
+        // The create function predates the reminder setting; save it on the new row.
+        const created = data as MonthlySponsor;
+        if (form.reminder_recurrence !== 'monthly' && created?.id) {
+          await supabase.from('monthly_sponsors').update({ reminder_recurrence: form.reminder_recurrence }).eq('id', created.id);
+        }
+        setBusy(false); onSaved({ ...created, reminder_recurrence: form.reminder_recurrence } as MonthlySponsor); return;
+      }
       if (rpcErr.code !== 'PGRST202' || familyDrafts.length > 0) {
         setBusy(false);
         setError(rpcErr.code === 'PGRST202'
@@ -124,6 +134,11 @@ export function MonthlySponsorForm({ sponsor, onSaved, onCancel }: MonthlySponso
       : supabase.from('monthly_sponsors').insert({ ...p, created_by: appUser?.id || null }).select().single();
     const full = { ...payload, address: form.address.trim() || null, payment_mode: form.payment_mode === NO_MODE ? null : form.payment_mode };
     let { data, error: err } = await run(full);
+    if (err?.code === 'PGRST204' && /'reminder_recurrence'/.test(err.message)) {
+      setBusy(false);
+      setError('The monthly reminder setting needs database migration 00034. Run it in the Supabase SQL Editor, then save again.');
+      return;
+    }
     if (err?.code === 'PGRST204' && /'sponsor_events'/.test(err.message)) {
       setBusy(false);
       setError('Monthly Events need database migration 00026. Run it in the Supabase SQL Editor, then save again.');
@@ -186,6 +201,20 @@ export function MonthlySponsorForm({ sponsor, onSaved, onCancel }: MonthlySponso
         <div className="space-y-1.5">
           <Label htmlFor="ms-day">Payment day of month</Label>
           <Input id="ms-day" type="number" min="1" max="31" inputMode="numeric" value={form.payment_day} onChange={(e) => set('payment_day', e.target.value)} placeholder="Optional, 1–31" />
+        </div>
+        <div className="space-y-1.5">
+          <Label>Monthly reminder</Label>
+          <Select value={form.reminder_recurrence} onValueChange={(v) => set('reminder_recurrence', v as ReminderRecurrence)}>
+            <SelectTrigger aria-label="Monthly reminder"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {RECURRENCE_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{o.icon} {o.en} · {o.ta}</SelectItem>)}
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground">
+            {form.reminder_recurrence === 'monthly'
+              ? 'Reminded every month on the payment day (the 1st if not set).'
+              : 'Reminded every month before this date, from the Star Calendar.'}
+          </p>
         </div>
         <div className="space-y-1.5">
           <Label>Preferred payment mode</Label>
