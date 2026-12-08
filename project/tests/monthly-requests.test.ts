@@ -103,3 +103,16 @@ test('migration 00031: optional star / event, payment details, one request per s
   }
   assert.ok(sql.includes(DEFAULT_REQUEST.ta) && sql.includes(DEFAULT_REQUEST.en), 'seeded exactly');
 });
+
+test('Monthly Sponsors list: registration date oldest first, or name A–Z', async () => {
+  const { sortMonthlySponsors, registeredLabel } = await import('@/lib/monthly-sponsors');
+  const rows = [
+    { name: 'Zara', created_at: '2025-01-05T10:00:00Z', start_date: null },
+    { name: 'arun', created_at: '2026-03-01T10:00:00Z', start_date: null },
+    { name: 'Meena', created_at: '', start_date: '2024-06-01' },
+    { name: 'Bala', created_at: '', start_date: null },
+  ];
+  assert.deepEqual(sortMonthlySponsors(rows as never).map((r: { name: string }) => r.name), ['Meena', 'Zara', 'arun', 'Bala']);
+  assert.deepEqual(sortMonthlySponsors(rows as never, 'name').map((r: { name: string }) => r.name), ['arun', 'Bala', 'Meena', 'Zara']);
+  assert.equal(registeredLabel({ created_at: '2025-01-05T20:00:00Z', start_date: null }), '6 Jan 2025');
+});

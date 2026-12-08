@@ -167,3 +167,33 @@ export function familyStarSubjects(sponsors: MonthlySponsor[], members: MonthlyF
   }
   return out;
 }
+
+// ---------------------------------------------------------------- list order
+export type MonthlySortKey = 'registered' | 'name';
+
+/** When the sponsor was registered: created_at, else the start date (older rows). */
+export function registeredOn(s: Pick<MonthlySponsor, 'created_at' | 'start_date'>): string {
+  return (s.created_at || (s.start_date ? `${s.start_date}T00:00:00Z` : '') || '');
+}
+
+/** "12 Mar 2025" in IST, or '' when unknown. */
+export function registeredLabel(s: Pick<MonthlySponsor, 'created_at' | 'start_date'>): string {
+  const iso = registeredOn(s);
+  if (!iso) return '';
+  return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+}
+
+/**
+ * Monthly Sponsors list order: by registration date, oldest first (default),
+ * or by name A–Z. Ties (and rows with no date, which go last) fall back to name.
+ */
+export function sortMonthlySponsors<T extends Pick<MonthlySponsor, 'name' | 'created_at' | 'start_date'>>(rows: T[], key: MonthlySortKey = 'registered'): T[] {
+  const byName = (a: T, b: T) => (a.name || '').localeCompare(b.name || '', 'en', { sensitivity: 'base' });
+  return [...rows].sort((a, b) => {
+    if (key === 'name') return byName(a, b);
+    const ra = registeredOn(a), rb = registeredOn(b);
+    if (ra && rb && ra !== rb) return ra < rb ? -1 : 1;
+    if (!ra !== !rb) return ra ? -1 : 1;
+    return byName(a, b);
+  });
+}

@@ -34,6 +34,7 @@ import { formatCurrency, formatDateShort } from '@/lib/constants';
 import { RAASIS, STARS, astroLabel, isValidCombination } from '@/lib/natchathiram';
 import {
   MONTHLY_STATUS_LABELS, effectiveRaasi, formatStarDate, monthKey, shiftMonth, todayIst, upcomingStarDays, whenLabel, type UpcomingStarDay,
+  registeredLabel, sortMonthlySponsors, type MonthlySortKey,
 } from '@/lib/monthly-sponsors';
 import { addDays } from '@/lib/star-days';
 import { loadStarCalendar } from '@/lib/star-calendar-store';
@@ -70,6 +71,17 @@ export default function MonthlySponsorsPage() {
   const [recordFor, setRecordFor] = useState<DonationPreset | null>(null);
   const [deletingSponsor, setDeletingSponsor] = useState<Row | null>(null);
   const [requesting, setRequesting] = useState<RequestStatus<RequestSponsor> | null>(null);
+  const [sortKey, setSortKey] = useState<MonthlySortKey>('registered');
+
+  // Remember the chosen order on this device.
+  useEffect(() => {
+    const saved = typeof window !== 'undefined' ? window.localStorage.getItem('monthly-sponsors-sort') : null;
+    if (saved === 'name' || saved === 'registered') setSortKey(saved);
+  }, []);
+  function changeSort(k: MonthlySortKey) {
+    setSortKey(k);
+    try { window.localStorage.setItem('monthly-sponsors-sort', k); } catch { /* private mode */ }
+  }
   /** Opens this month's request for one sponsor (only active sponsors get one). */
   async function openRequest(s: Row) {
     const { rows } = await loadMonthRequests(monthStart(todayIst()));
@@ -80,7 +92,7 @@ export default function MonthlySponsorsPage() {
   const isAdmin = appUser?.role === 'admin';
 
   const loadSponsors = useCallback(async () => {
-    const { data, error } = await supabase.from('monthly_sponsors').select('*, sponsors(full_name, whatsapp, phone)').order('name');
+    const { data, error } = await supabase.from('monthly_sponsors').select('*, sponsors(full_name, whatsapp, phone)').order('created_at', { ascending: true }).order('name');
     if (error) { setNotReady(true); setLoading(false); return; }
     // Deleted sponsors with donation history are kept (deleted_at), but not listed.
     const rows = ((data || []) as Row[]).filter((r) => !r.deleted_at);
@@ -156,7 +168,7 @@ export default function MonthlySponsorsPage() {
     loadSponsors(); loadPayments();
   }
 
-  const filtered = sponsors.filter((s) => {
+  const filtered = sortMonthlySponsors(sponsors, sortKey).filter((s) => {
     if (filter !== 'all' && s.status !== filter) return false;
     if (eventFilter !== 'all' && !sponsorEventsOf(s).some((e) => e.event_key === eventFilter)) return false;
     if (!query) return true;
@@ -234,6 +246,13 @@ export default function MonthlySponsorsPage() {
                     <Button key={f} variant={filter === f ? 'secondary' : 'ghost'} size="sm" onClick={() => setFilter(f)} className="capitalize">{f}</Button>
                   ))}
                 </div>
+                <Select value={sortKey} onValueChange={(v) => changeSort(v as MonthlySortKey)}>
+                  <SelectTrigger className="h-9 md:w-52" aria-label="Sort order"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="registered">Sort: Registration date</SelectItem>
+                    <SelectItem value="name">Sort: Name A–Z</SelectItem>
+                  </SelectContent>
+                </Select>
                 <Select value={eventFilter} onValueChange={(v) => setEventFilter(v as 'all' | ObservanceKey)}>
                   <SelectTrigger className="h-9 md:w-52" aria-label="Event filter"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -287,6 +306,7 @@ export default function MonthlySponsorsPage() {
                               {s.phone && <PhoneLink href={buildCallLink(s.phone)} onEdit={() => { setEditing(s); setShowForm(true); }} className="inline-flex items-center gap-1 hover:text-foreground"><Phone className="h-3 w-3" />{displayPhone(s.phone)}</PhoneLink>}
                               {s.sponsors?.full_name && <span>{s.relationship ? `${s.relationship} of ` : 'Related to '}{s.sponsors.full_name}</span>}
                               {s.payment_day && <span>Pays on day {s.payment_day}</span>}
+                              {registeredLabel(s) && <span title="Registration date">Registered {registeredLabel(s)}</span>}
                             </div>
                             {expanded === s.id && (
                               <ul className="text-xs text-muted-foreground mt-1.5 space-y-0.5">
