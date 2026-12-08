@@ -79,7 +79,7 @@ export default function SettingsPage() {
 
   async function save() {
     const adminNumber = phoneForSave(messaging.adminNumber).value;
-    if (!adminNumber) { setError('Admin WhatsApp Number: enter a valid 10-digit mobile number.'); return; }
+    if (!adminNumber) { setError('Admin WhatsApp Number: enter a valid phone number (10 digits for India, 7–15 digits after the code for other countries).'); return; }
     const orgPhone = phoneForSave(form.phone);
     if (orgPhone.error) { setError(`Organization phone: ${orgPhone.error}.`); return; }
     setBusy(true); setError('');

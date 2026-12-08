@@ -190,7 +190,7 @@ export function validateDraft(d: OccasionDraft, type: OccasionTypeRow | undefine
   }
   const phone = d.contact_phone.trim() || sponsor.phone || '';
   if (needsRelation && !phone) return `${label}: the contact phone is required.`;
-  if (d.contact_phone.trim() && !normalizePhone(d.contact_phone)) return `${label}: Enter a valid 10-digit mobile number (contact phone).`;
+  if (d.contact_phone.trim() && !normalizePhone(d.contact_phone)) return `${label}: Enter a valid 10-digit mobile number, or an international number with its country code (contact phone).`;
   return null;
 }
 

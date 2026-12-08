@@ -40,7 +40,7 @@ export function DonationContactSettings() {
   async function save() {
     if (!orgId) { setStatus({ ok: false, text: 'Save the main Settings once first.' }); return; }
     const number = phoneForSave(form.ack_whatsapp).value;
-    if (!number) { setStatus({ ok: false, text: 'Acknowledgment WhatsApp: enter a valid 10-digit mobile number.' }); return; }
+    if (!number) { setStatus({ ok: false, text: 'Acknowledgment WhatsApp: enter a valid phone number (10 digits for India, 7–15 digits after the code for other countries).' }); return; }
     if (form.ack_email.trim() && !/^\S+@\S+\.\S+$/.test(form.ack_email.trim())) { setStatus({ ok: false, text: 'Enter a valid email, or leave it empty.' }); return; }
     setBusy(true);
     const { error } = await supabase.from('organization_settings').update({

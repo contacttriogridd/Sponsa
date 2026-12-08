@@ -28,7 +28,7 @@ export default function NumbersToFixPage() {
 
   async function save(issue: PhoneIssue) {
     const fixed = phoneForSave(edits[issue.key] ?? issue.value);
-    if (!fixed.value) { toast.error(fixed.error || 'Enter a valid 10-digit mobile number'); return; }
+    if (!fixed.value) { toast.error(fixed.error || 'Enter a valid phone number'); return; }
     setBusy(issue.key);
     const { error } = await supabase.from(issue.table).update({ [issue.column]: fixed.value }).eq('id', issue.id);
     setBusy(null);
@@ -49,7 +49,7 @@ export default function NumbersToFixPage() {
             Numbers to fix {issues && issues.length > 0 && <Badge variant="destructive">{issues.length}</Badge>}
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            These saved numbers are not valid mobile numbers, so WhatsApp, SMS and calls to them are blocked. Enter the 10-digit number and save — it is stored as +91XXXXXXXXXX.
+            These saved numbers are not valid mobile numbers, so WhatsApp, SMS and calls to them are blocked. Pick the country, enter the number and save — it is stored with its country code (e.g. +91XXXXXXXXXX, +971XXXXXXXXX).
           </p>
         </div>
 

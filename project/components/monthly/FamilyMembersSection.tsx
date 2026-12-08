@@ -74,7 +74,7 @@ export function FamilyMembersSection({ monthlySponsorId, drafts, onDraftsChange 
     if (!form.name.trim()) { setError('Name is required.'); return; }
     if (!form.relationship) { setError('Relationship is required.'); return; }
     if (form.star != null && !STARS[form.star]) { setError('Choose one of the 27 stars.'); return; }
-    if (phoneForSave(form.phone).error) { setError('Enter a valid 10-digit mobile number.'); return; }
+    if (phoneForSave(form.phone).error) { setError('Enter a valid phone number (10 digits for India, 7–15 digits after the code for other countries).'); return; }
     const payload = {
       name: form.name.trim(),
       relationship: form.relationship,

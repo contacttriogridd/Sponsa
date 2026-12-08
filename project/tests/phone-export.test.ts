@@ -10,7 +10,7 @@ import { buildCsv, buildMonthlyReport, ddmmyyyy, monthlyReportCsvRows, plainAmou
 import { monthlyReportXlsx } from '@/lib/export-xlsx';
 import type { MessageLog } from '@/lib/types';
 
-const OK = { e164: '+919876543210', waDigits: '919876543210', display: '+91 98765 43210' };
+const OK = { e164: '+919876543210', waDigits: '919876543210', display: '+91 98765 43210', country: '91' };
 
 test('normalizePhone: every way an Indian mobile is written', () => {
   assert.deepEqual(normalizePhone('9876543210'), OK); // plain 10 digits
@@ -32,8 +32,8 @@ test('normalizePhone: invalid numbers are never guessed', () => {
 });
 
 test('normalizePhone: a foreign number written with + is kept', () => {
-  assert.deepEqual(normalizePhone('+44 7911 123456'), { e164: '+447911123456', waDigits: '447911123456', display: '+447911123456' });
-  assert.deepEqual(normalizePhone('00 971 50 123 4567'), { e164: '+971501234567', waDigits: '971501234567', display: '+971501234567' });
+  assert.deepEqual(normalizePhone('+44 7911 123456'), { e164: '+447911123456', waDigits: '447911123456', display: '+447911123456', country: '' });
+  assert.deepEqual(normalizePhone('00 971 50 123 4567'), { e164: '+971501234567', waDigits: '971501234567', display: '+971 50 123 4567', country: '971' });
   assert.equal(normalizePhone('+1 234'), null);
 });
 

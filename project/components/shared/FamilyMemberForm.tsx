@@ -41,7 +41,7 @@ export function FamilyMemberForm({ sponsorId, member, onSaved, onCancel }: Famil
 
     const phone = phoneForSave(form.phone);
     const whatsapp = phoneForSave(form.whatsapp);
-    if (phone.error || whatsapp.error) { setBusy(false); setError('Enter a valid 10-digit mobile number.'); return; }
+    if (phone.error || whatsapp.error) { setBusy(false); setError('Enter a valid phone number (10 digits for India, 7–15 digits after the code for other countries).'); return; }
     const payload = {
       sponsor_id: sponsorId,
       full_name: form.full_name.trim(),
