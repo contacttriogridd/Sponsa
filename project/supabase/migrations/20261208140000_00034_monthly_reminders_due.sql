@@ -8,7 +8,7 @@
 --    Monthly Event list has Amavasai / Pournami get that; everyone else 'monthly'.
 -- 2. organization_settings.lunar_reminder_days (default 2): Amavasai / Pournami
 --    reminders show this many days before the date.
--- 3. monthly_sponsor_reminders: ONE row per sponsor per month
+-- 3. monthly_due_reminders: ONE row per sponsor per month
 --    (UNIQUE monthly_sponsor_id, year, month), status
 --    pending → sent (sent_at, sent_by_name) → donated (Donation Received).
 -- 4. generate_monthly_reminders(month): creates the month's pending rows,
@@ -50,7 +50,7 @@ ALTER TABLE organization_settings
   ADD COLUMN IF NOT EXISTS lunar_reminder_days int NOT NULL DEFAULT 2 CHECK (lunar_reminder_days BETWEEN 0 AND 15);
 
 -- 3. One reminder per sponsor per month --------------------------------------
-CREATE TABLE IF NOT EXISTS monthly_sponsor_reminders (
+CREATE TABLE IF NOT EXISTS monthly_due_reminders (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   monthly_sponsor_id uuid NOT NULL REFERENCES monthly_sponsors(id) ON DELETE CASCADE,
   year int NOT NULL,
@@ -71,19 +71,19 @@ CREATE TABLE IF NOT EXISTS monthly_sponsor_reminders (
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (monthly_sponsor_id, year, month)
 );
-CREATE INDEX IF NOT EXISTS idx_monthly_sponsor_reminders_due ON monthly_sponsor_reminders (due_date, status);
+CREATE INDEX IF NOT EXISTS idx_monthly_due_reminders_due_date ON monthly_due_reminders (due_date, status);
 
-ALTER TABLE monthly_sponsor_reminders ENABLE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS "monthly_sponsor_reminders_select" ON monthly_sponsor_reminders;
-CREATE POLICY "monthly_sponsor_reminders_select" ON monthly_sponsor_reminders FOR SELECT TO authenticated USING (true);
-DROP POLICY IF EXISTS "monthly_sponsor_reminders_insert" ON monthly_sponsor_reminders;
-CREATE POLICY "monthly_sponsor_reminders_insert" ON monthly_sponsor_reminders FOR INSERT TO authenticated
+ALTER TABLE monthly_due_reminders ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "monthly_due_reminders_select" ON monthly_due_reminders;
+CREATE POLICY "monthly_due_reminders_select" ON monthly_due_reminders FOR SELECT TO authenticated USING (true);
+DROP POLICY IF EXISTS "monthly_due_reminders_insert" ON monthly_due_reminders;
+CREATE POLICY "monthly_due_reminders_insert" ON monthly_due_reminders FOR INSERT TO authenticated
   WITH CHECK (current_app_role() IN ('admin', 'collector'));
-DROP POLICY IF EXISTS "monthly_sponsor_reminders_update" ON monthly_sponsor_reminders;
-CREATE POLICY "monthly_sponsor_reminders_update" ON monthly_sponsor_reminders FOR UPDATE TO authenticated
+DROP POLICY IF EXISTS "monthly_due_reminders_update" ON monthly_due_reminders;
+CREATE POLICY "monthly_due_reminders_update" ON monthly_due_reminders FOR UPDATE TO authenticated
   USING (current_app_role() IN ('admin', 'collector')) WITH CHECK (current_app_role() IN ('admin', 'collector'));
-DROP POLICY IF EXISTS "monthly_sponsor_reminders_delete" ON monthly_sponsor_reminders;
-CREATE POLICY "monthly_sponsor_reminders_delete" ON monthly_sponsor_reminders FOR DELETE TO authenticated
+DROP POLICY IF EXISTS "monthly_due_reminders_delete" ON monthly_due_reminders;
+CREATE POLICY "monthly_due_reminders_delete" ON monthly_due_reminders FOR DELETE TO authenticated
   USING (current_app_role() = 'admin');
 
 -- 4. Generator ----------------------------------------------------------------
@@ -123,7 +123,7 @@ BEGIN
     WHERE s.status = 'active' AND s.deleted_at IS NULL
       AND (s.start_date IS NULL OR s.start_date < m1)
   ), ins AS (
-    INSERT INTO monthly_sponsor_reminders (monthly_sponsor_id, year, month, due_date, basis, status, donation_id, donated_at)
+    INSERT INTO monthly_due_reminders (monthly_sponsor_id, year, month, due_date, basis, status, donation_id, donated_at)
     SELECT d.id, extract(year FROM m0)::int, extract(month FROM m0)::int, d.due_date, d.basis,
            CASE WHEN dn.id IS NULL THEN 'pending' ELSE 'donated' END, dn.id, CASE WHEN dn.id IS NULL THEN NULL ELSE now() END
     FROM due d
@@ -135,8 +135,8 @@ BEGIN
     WHERE d.due_date IS NOT NULL
     ON CONFLICT (monthly_sponsor_id, year, month) DO UPDATE
       SET due_date = EXCLUDED.due_date, basis = EXCLUDED.basis, updated_at = now()
-      WHERE monthly_sponsor_reminders.status = 'pending'
-        AND (monthly_sponsor_reminders.due_date, monthly_sponsor_reminders.basis) IS DISTINCT FROM (EXCLUDED.due_date, EXCLUDED.basis)
+      WHERE monthly_due_reminders.status = 'pending'
+        AND (monthly_due_reminders.due_date, monthly_due_reminders.basis) IS DISTINCT FROM (EXCLUDED.due_date, EXCLUDED.basis)
     RETURNING (xmax = 0) AS inserted
   )
   SELECT count(*) FILTER (WHERE inserted) INTO created FROM ins;
@@ -151,7 +151,7 @@ CREATE OR REPLACE FUNCTION mark_monthly_reminder_donated() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 BEGIN
   IF NEW.monthly_sponsor_id IS NOT NULL AND NEW.donation_date IS NOT NULL THEN
-    UPDATE monthly_sponsor_reminders
+    UPDATE monthly_due_reminders
     SET status = 'donated', donation_id = NEW.id, donated_at = now(), updated_at = now()
     WHERE monthly_sponsor_id = NEW.monthly_sponsor_id
       AND year = extract(year FROM NEW.donation_date)::int

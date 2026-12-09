@@ -52,8 +52,8 @@ export async function loadPanel(today: string): Promise<PanelData> {
   const month = monthOf(today);
   const [y, m] = month.split('-').map(Number);
   const [near, mine, { data: sponsors }, { data: org }] = await Promise.all([
-    supabase.from('monthly_sponsor_reminders').select('*').gte('due_date', addDays(today, -OVERDUE_DAYS)).lte('due_date', addDays(today, 20)),
-    supabase.from('monthly_sponsor_reminders').select('id, monthly_sponsor_id, year, month, due_date, basis, status').eq('year', y).eq('month', m),
+    supabase.from('monthly_due_reminders').select('*').gte('due_date', addDays(today, -OVERDUE_DAYS)).lte('due_date', addDays(today, 20)),
+    supabase.from('monthly_due_reminders').select('id, monthly_sponsor_id, year, month, due_date, basis, status').eq('year', y).eq('month', m),
     supabase.from('monthly_sponsors').select('*, sponsors(whatsapp, phone)'),
     supabase.from('organization_settings').select('lunar_reminder_days').limit(1).maybeSingle(),
   ]);
@@ -77,7 +77,7 @@ export async function markReminderSent(
   row: MonthlyReminderRow, sponsor: ReminderSponsor, by: By,
   extra: { channel: ReminderChannelKind; language: RequestLanguage; message: string },
 ): Promise<string | null> {
-  const { error } = await supabase.from('monthly_sponsor_reminders').update({
+  const { error } = await supabase.from('monthly_due_reminders').update({
     status: 'sent', sent_at: new Date().toISOString(), sent_by: by.id || null, sent_by_name: by.name || null,
     channel: extra.channel, language: extra.language, message: extra.message, send_count: (row.send_count || 0) + 1,
     updated_at: new Date().toISOString(),
