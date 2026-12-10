@@ -116,3 +116,26 @@ test('Monthly Sponsors list: registration date oldest first, or name A–Z', asy
   assert.deepEqual(sortMonthlySponsors(rows as never, 'name').map((r: { name: string }) => r.name), ['arun', 'Bala', 'Meena', 'Zara']);
   assert.equal(registeredLabel({ created_at: '2025-01-05T20:00:00Z', start_date: null }), '6 Jan 2025');
 });
+
+test('Monthly Sponsors: next due date sort and phone search', async () => {
+  const { sortMonthlySponsors, nextDueDate, matchesSponsorSearch } = await import('@/lib/monthly-sponsors');
+  const today = '2026-12-10';
+  const events = [
+    { on: '2026-12-18', event_key: 'amavasai' }, { on: '2026-12-23', event_key: 'pournami' }, { on: '2026-12-26', event_key: 'pradosham', label: { paksha: 'valarpirai' } },
+  ];
+  assert.equal(nextDueDate({ payment_day: 15, start_date: null, reminder_recurrence: 'monthly' }, events, today), '2026-12-15');
+  assert.equal(nextDueDate({ payment_day: 5, start_date: null, reminder_recurrence: 'monthly' }, events, today), '2027-01-05');
+  assert.equal(nextDueDate({ payment_day: null, start_date: null, reminder_recurrence: 'pournami' }, events, today), '2026-12-23');
+  assert.equal(nextDueDate({ payment_day: 28, start_date: null, reminder_recurrence: 'monthly', sponsor_events: [{ event_key: 'amavasai' }] }, events, today), '2026-12-18');
+  const rows = [
+    { name: 'A', created_at: '2025-01-01', start_date: null, payment_day: 5, reminder_recurrence: 'monthly' as const },
+    { name: 'B', created_at: '2025-02-01', start_date: null, payment_day: null, reminder_recurrence: 'pournami' as const },
+    { name: 'C', created_at: '2025-03-01', start_date: null, payment_day: 12, reminder_recurrence: 'monthly' as const },
+    { name: 'D', created_at: '2025-04-01', start_date: null, payment_day: null, reminder_recurrence: 'monthly' as const },
+  ];
+  assert.deepEqual(sortMonthlySponsors(rows as never, 'next_due', { events, today }).map((r: { name: string }) => r.name), ['C', 'B', 'A', 'D']);
+  assert.ok(matchesSponsorSearch('98765 43210', ['Ravi'], ['+919876543210']));
+  assert.ok(matchesSponsorSearch('050 123', ['Ali'], ['+971501234567']));
+  assert.ok(matchesSponsorSearch('magizh', ['Udhaya', 'Magizh'], []));
+  assert.ok(!matchesSponsorSearch('12', ['Ravi'], ['+919876543210']));
+});

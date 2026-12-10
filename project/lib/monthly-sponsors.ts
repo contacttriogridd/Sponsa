@@ -169,7 +169,7 @@ export function familyStarSubjects(sponsors: MonthlySponsor[], members: MonthlyF
 }
 
 // ---------------------------------------------------------------- list order
-export type MonthlySortKey = 'registered' | 'name';
+export type MonthlySortKey = 'registered' | 'name' | 'next_due';
 
 /** When the sponsor was registered: created_at, else the start date (older rows). */
 export function registeredOn(s: Pick<MonthlySponsor, 'created_at' | 'start_date'>): string {
@@ -183,17 +183,67 @@ export function registeredLabel(s: Pick<MonthlySponsor, 'created_at' | 'start_da
   return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
 }
 
+type DueSponsor = Pick<MonthlySponsor, 'payment_day' | 'start_date' | 'reminder_recurrence'> & { sponsor_events?: unknown };
+type DueEvent = { on: string; event_key: string; is_hidden?: boolean; label?: { paksha?: string | null } };
+
+/**
+ * The sponsor's next due date on or after `today`: the next payment day (for
+ * day-of-month sponsors), the next Amavasai / Pournami (for those), and the
+ * next day of any event in their Monthly Event list — whichever comes first.
+ */
+export function nextDueDate(s: DueSponsor, events: DueEvent[], today: string): string | null {
+  const out: string[] = [];
+  const rec = s.reminder_recurrence === 'amavasai' || s.reminder_recurrence === 'pournami' ? s.reminder_recurrence : 'monthly';
+  if (rec === 'monthly') {
+    const day = s.payment_day || (s.start_date ? Number(s.start_date.slice(8, 10)) : 0);
+    if (day) {
+      const [y, m] = today.split('-').map(Number);
+      for (const [yy, mm] of [[y, m], [m === 12 ? y + 1 : y, m === 12 ? 1 : m + 1]]) {
+        const last = new Date(Date.UTC(yy, mm, 0)).getUTCDate();
+        const d = `${yy}-${String(mm).padStart(2, '0')}-${String(Math.min(day, last)).padStart(2, '0')}`;
+        if (d >= today) { out.push(d); break; }
+      }
+    }
+  }
+  const keys = new Set<string>(rec === 'monthly' ? [] : [rec]);
+  for (const e of (Array.isArray(s.sponsor_events) ? s.sponsor_events : []) as { event_key?: string; paksha?: string }[]) {
+    if (e?.event_key) keys.add(e.event_key);
+  }
+  const evs = (Array.isArray(s.sponsor_events) ? s.sponsor_events : []) as { event_key?: string; paksha?: string }[];
+  const ev = events.find((e) => e.on >= today && !e.is_hidden && keys.has(e.event_key) && (!s.start_date || e.on >= s.start_date)
+    && evs.every((x) => x.event_key !== e.event_key || !x.paksha || x.paksha === 'both' || !e.label?.paksha || x.paksha === e.label.paksha));
+  if (ev) out.push(ev.on);
+  return out.length ? out.sort()[0] : null;
+}
+
 /**
  * Monthly Sponsors list order: by registration date, oldest first (default),
- * or by name A–Z. Ties (and rows with no date, which go last) fall back to name.
+ * by name A–Z, or by next due date (soonest first). Ties, and rows with no
+ * date (which go last), fall back to name.
  */
-export function sortMonthlySponsors<T extends Pick<MonthlySponsor, 'name' | 'created_at' | 'start_date'>>(rows: T[], key: MonthlySortKey = 'registered'): T[] {
+export function sortMonthlySponsors<T extends Pick<MonthlySponsor, 'name' | 'created_at' | 'start_date'> & Partial<DueSponsor>>(
+  rows: T[], key: MonthlySortKey = 'registered', ctx: { events?: DueEvent[]; today?: string } = {},
+): T[] {
   const byName = (a: T, b: T) => (a.name || '').localeCompare(b.name || '', 'en', { sensitivity: 'base' });
+  const value = (r: T) => key === 'next_due'
+    ? nextDueDate({ payment_day: r.payment_day ?? null, start_date: r.start_date, reminder_recurrence: r.reminder_recurrence, sponsor_events: r.sponsor_events }, ctx.events || [], ctx.today || '') || ''
+    : registeredOn(r);
+  const cache = new Map(rows.map((r) => [r, value(r)]));
   return [...rows].sort((a, b) => {
     if (key === 'name') return byName(a, b);
-    const ra = registeredOn(a), rb = registeredOn(b);
+    const ra = cache.get(a)!, rb = cache.get(b)!;
     if (ra && rb && ra !== rb) return ra < rb ? -1 : 1;
     if (!ra !== !rb) return ra ? -1 : 1;
     return byName(a, b);
   });
+}
+
+/** Search by name, star, or phone (any format: "98765 43210", "+91…", "971…"). */
+export function matchesSponsorSearch(query: string, fields: (string | null | undefined)[], phones: (string | null | undefined)[]): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  if (fields.some((v) => v?.toLowerCase().includes(q))) return true;
+  const digits = q.replace(/\D/g, '').replace(/^0+/, '');
+  if (digits.length < 3) return false;
+  return phones.some((p) => (p || '').replace(/\D/g, '').includes(digits));
 }

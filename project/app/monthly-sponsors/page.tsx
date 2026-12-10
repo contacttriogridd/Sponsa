@@ -34,7 +34,7 @@ import { formatCurrency, formatDateShort } from '@/lib/constants';
 import { RAASIS, STARS, astroLabel, isValidCombination } from '@/lib/natchathiram';
 import {
   MONTHLY_STATUS_LABELS, effectiveRaasi, formatStarDate, monthKey, shiftMonth, todayIst, upcomingStarDays, whenLabel, type UpcomingStarDay,
-  registeredLabel, sortMonthlySponsors, type MonthlySortKey,
+  registeredLabel, sortMonthlySponsors, matchesSponsorSearch, nextDueDate, type MonthlySortKey,
 } from '@/lib/monthly-sponsors';
 import { addDays } from '@/lib/star-days';
 import { loadStarCalendar } from '@/lib/star-calendar-store';
@@ -76,7 +76,7 @@ export default function MonthlySponsorsPage() {
   // Remember the chosen order on this device.
   useEffect(() => {
     const saved = typeof window !== 'undefined' ? window.localStorage.getItem('monthly-sponsors-sort') : null;
-    if (saved === 'name' || saved === 'registered') setSortKey(saved);
+    if (saved === 'name' || saved === 'registered' || saved === 'next_due') setSortKey(saved);
   }, []);
   function changeSort(k: MonthlySortKey) {
     setSortKey(k);
@@ -168,13 +168,12 @@ export default function MonthlySponsorsPage() {
     loadSponsors(); loadPayments();
   }
 
-  const filtered = sortMonthlySponsors(sponsors, sortKey).filter((s) => {
+  const filtered = sortMonthlySponsors(sponsors, sortKey, { events, today }).filter((s) => {
     if (filter !== 'all' && s.status !== filter) return false;
     if (eventFilter !== 'all' && !sponsorEventsOf(s).some((e) => e.event_key === eventFilter)) return false;
     if (!query) return true;
-    const q = query.toLowerCase();
     const star = s.star != null ? `${STARS[s.star].ta} ${STARS[s.star].en}` : '';
-    return [s.name, s.phone, star].some((v) => v?.toLowerCase().includes(q));
+    return matchesSponsorSearch(query, [s.name, star, ...(family.get(s.id) || []).map((m) => m.name)], [s.phone, s.sponsors?.whatsapp, s.sponsors?.phone]);
   });
 
   const monthLabel = new Date(`${month}T00:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -239,7 +238,7 @@ export default function MonthlySponsorsPage() {
               <div className="flex flex-col md:flex-row gap-3">
                 <div className="relative flex-1">
                   <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                  <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name, phone or star (Tamil or English)" className="pl-9" />
+                  <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name, family member, phone or star" className="pl-9" />
                 </div>
                 <div className="flex gap-1">
                   {(['active', 'paused', 'stopped', 'all'] as const).map((f) => (
@@ -251,6 +250,7 @@ export default function MonthlySponsorsPage() {
                   <SelectContent>
                     <SelectItem value="registered">Sort: Registration date</SelectItem>
                     <SelectItem value="name">Sort: Name A–Z</SelectItem>
+                    <SelectItem value="next_due">Sort: Next due date</SelectItem>
                   </SelectContent>
                 </Select>
                 <Select value={eventFilter} onValueChange={(v) => setEventFilter(v as 'all' | ObservanceKey)}>
@@ -307,6 +307,7 @@ export default function MonthlySponsorsPage() {
                               {s.sponsors?.full_name && <span>{s.relationship ? `${s.relationship} of ` : 'Related to '}{s.sponsors.full_name}</span>}
                               {s.payment_day && <span>Pays on day {s.payment_day}</span>}
                               {registeredLabel(s) && <span title="Registration date">Registered {registeredLabel(s)}</span>}
+                              {sortKey === 'next_due' && nextDueDate(s, events, today) && <span>Next due {formatStarDate(nextDueDate(s, events, today)!)}</span>}
                             </div>
                             {expanded === s.id && (
                               <ul className="text-xs text-muted-foreground mt-1.5 space-y-0.5">
