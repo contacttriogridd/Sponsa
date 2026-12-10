@@ -27,12 +27,15 @@ export function ackRecipientFrom(row: Record<string, unknown> | null | undefined
 }
 
 /**
- * {{in_name_of}} and {{reason}} come from the donation's "In the name of" and
- * "Reason / Occasion". With no name, " — for {{in_name_of}}" is dropped; with
- * no reason, the category is shown in its place (as before).
+ * {{in_name_of}}, {{relation}} and {{reason}} come from the donation's
+ * "In the name of" and "Reason / Occasion"; {{occasion_date}} from the
+ * sponsored day. Parts with nothing to show are dropped. A donation with no
+ * beneficiary and no reason reads as before: "from Ravi (Birthday) on …".
  */
 export const ACK_TEMPLATE =
-  'Donation received: ₹{{amount}} from {{sponsor_name}} — for {{in_name_of}} ({{reason}}) on {{donation_date}} via {{payment_mode}}. Receipt No: {{receipt_no}}. Recorded by {{recorded_by}}.';
+  'Donation received: ₹{{amount}} from {{sponsor_name}} — for {{in_name_of}} ({{relation}}) · {{reason}} on {{donation_date}} via {{payment_mode}}. Receipt No: {{receipt_no}}. Recorded by {{recorded_by}}.';
+const ACK_TEMPLATE_PLAIN =
+  'Donation received: ₹{{amount}} from {{sponsor_name}} ({{sponsor_category}}) on {{donation_date}} via {{payment_mode}}. Receipt No: {{receipt_no}}. Recorded by {{recorded_by}}.';
 
 interface AckDonation {
   amount: number | string | null;
@@ -46,6 +49,8 @@ interface AckDonation {
   in_name_of?: string | null;
   reason?: string | null;
   reason_detail?: string | null;
+  beneficiary_relation?: string | null;
+  occasion_date?: string | null;
 }
 
 /** "Donation received: ₹5,000 from Ravi — for Amma (Birthday) on 21 Nov 2026 via UPI. Receipt No: VPT-2026-00012. Recorded by Priya." */
@@ -62,8 +67,16 @@ export function buildAckMessage(d: AckDonation, sponsorName: string, recordedBy:
   };
   const purpose = purposeValues(d);
   values.in_name_of = purpose.in_name_of;
-  values.reason = purpose.reason || values.sponsor_category;
-  const template = values.in_name_of ? ACK_TEMPLATE : ACK_TEMPLATE.replace(/\s*—\s*for\s*\{\{\s*in_name_of\s*\}\}/, '');
+  values.relation = purpose.relation;
+  values.reason = purpose.reason;
+  values.occasion_date = d.occasion_date ? formatDateLabel(d.occasion_date) : '';
+  let template = ACK_TEMPLATE;
+  if (!values.in_name_of && !values.reason) template = ACK_TEMPLATE_PLAIN;
+  else {
+    if (!values.in_name_of) template = template.replace(' — for {{in_name_of}} ({{relation}})', '');
+    else if (!values.relation) template = template.replace(' ({{relation}})', '');
+    if (!values.reason) template = template.replace(' · {{reason}}', ` · ${values.sponsor_category}`);
+  }
   return template.replace(/\{\{\s*(\w+)\s*\}\}/g, (_m, k: string) => values[k] ?? '');
 }
 

@@ -49,7 +49,7 @@ export const THANK_YOU_TEMPLATE_TA = `🙏  மக்கள் சேவைய�
 export const THANK_YOU_DEFAULTS: Record<ThankYouLanguage, string> = { en: THANK_YOU_TEMPLATE_EN, ta: THANK_YOU_TEMPLATE_TA };
 
 /** Placeholders offered in the template editor. */
-export const THANK_YOU_PLACEHOLDERS = ['{{sponsor_name}}', '{{amount}}', '{{donation_date}}', '{{organization_name}}', '{{in_name_of}}', '{{reason}}'] as const;
+export const THANK_YOU_PLACEHOLDERS = ['{{sponsor_name}}', '{{amount}}', '{{donation_date}}', '{{organization_name}}', '{{in_name_of}}', '{{relation}}', '{{reason}}', '{{occasion_date}}'] as const;
 
 export const DEFAULT_DONATION_PURPOSE_TA = 'ஆதரவற்ற முதியவர்களுக்கான அன்னதான உணவு';
 export const THANK_YOU_EMAIL_SUBJECT = 'Thank you for your donation - VP TRUST';
@@ -134,7 +134,9 @@ export function thankYouData(
     organization_name_ta: organization.org_name_ta,
     // "In the name of" falls back to the sponsor; the reason to a general donation.
     in_name_of: donation.in_name_of?.trim() || name,
+    relation: donation.beneficiary_relation && donation.beneficiary_relation !== 'Self' ? donation.beneficiary_relation : '',
     reason: reasonText(donation, language),
+    occasion_date: formatDonationDate((donation as { occasion_date?: string | null }).occasion_date || donation.donation_date),
   };
 }
 

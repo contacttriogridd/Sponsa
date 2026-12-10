@@ -225,6 +225,12 @@ export interface Donation {
   in_name_of?: string | null;
   reason?: string | null;
   reason_detail?: string | null;
+  /** Family member it is for, relation, received status and source reminder (migration 00035). */
+  beneficiary_member_id?: string | null;
+  beneficiary_relation?: string | null;
+  received?: boolean;
+  received_date?: string | null;
+  reminder_id?: string | null;
   donation_date: string;
   type: string | null;
   amount: number;

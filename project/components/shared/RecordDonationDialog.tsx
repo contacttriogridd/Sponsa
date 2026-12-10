@@ -26,6 +26,12 @@ export interface DonationPreset {
   occasionName?: string;
   occasionId?: string;
   sponsorshipRequestId?: string;
+  /** From a reminder: who it is for, why, and the reminder to mark "Donation Received". */
+  inNameOf?: string;
+  beneficiaryMemberId?: string | null;
+  beneficiaryRelation?: string;
+  reason?: string;
+  reminderId?: string;
 }
 
 interface Props {
@@ -135,6 +141,11 @@ export function RecordDonationDialog({ open, onOpenChange, preset, onSaved }: Pr
                 occasionName={preset?.occasionName}
                 occasionId={preset?.occasionId}
                 sponsorshipRequestId={preset?.sponsorshipRequestId}
+                inNameOf={preset?.inNameOf}
+                beneficiaryMemberId={preset?.beneficiaryMemberId}
+                beneficiaryRelation={preset?.beneficiaryRelation}
+                reason={preset?.reason}
+                reminderId={preset?.reminderId}
                 onSaved={saved}
                 onCancel={() => onOpenChange(false)}
               />

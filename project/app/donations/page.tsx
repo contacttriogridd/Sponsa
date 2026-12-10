@@ -175,6 +175,7 @@ export default function DonationsPage() {
                         {purposeSuffix(d) && <span className="text-sm text-muted-foreground">{purposeSuffix(d).replace(/^ /, '')}</span>}
                         <Badge variant="secondary" className="text-xs font-normal">{CATEGORY_META[categoryOf(d)].icon} {categoryOf(d)}</Badge>
                         {d.sponsor_type === 'walkin' && <Badge variant="outline" className="text-xs">Walk-in</Badge>}
+                        {d.received === false && <Badge variant="outline" className="text-xs text-warning border-warning/40">Not received</Badge>}
                         <Badge variant="outline" className="text-xs">{normalizeDonationType(d.type)}</Badge>
                         {d.food_type && <Badge variant="outline" className="text-xs">{d.food_type}</Badge>}
                       </div>
@@ -188,7 +189,7 @@ export default function DonationsPage() {
                     </div>
                   </div>
                   <div className="flex items-center justify-end gap-2 shrink-0">
-                    <AcknowledgmentButton donation={d} sponsorName={donorName(d)} onChanged={() => load()} />
+                    {d.received !== false && <AcknowledgmentButton donation={d} sponsorName={donorName(d)} onChanged={() => load()} />}
                     {(d.sponsors || d.monthly_sponsors) && <ThanksStatusButton donation={d} logs={logs} onSend={() => setThanking(d)} />}
                     <div className="text-right">
                       <div className="font-bold text-success">{formatCurrency(Number(d.amount))}</div>

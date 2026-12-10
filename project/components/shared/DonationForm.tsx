@@ -15,7 +15,9 @@ import { CATEGORY_META, DONATION_CATEGORIES, PAYMENT_MODES, categoryOf, type Don
 import { notifyDrawerDataChanged } from '@/lib/drawer-store';
 import { autoAcknowledge } from '@/components/shared/AcknowledgmentButton';
 import { useAuth } from '@/lib/auth-context';
-import { DONATION_REASONS, REASON_META, donorWithPurpose, inNameOfOptions, reasonForCategory } from '@/lib/donation-purpose';
+import { DONATION_REASONS, REASON_META, donorWithPurpose, reasonForCategory } from '@/lib/donation-purpose';
+import { BeneficiaryPicker } from '@/components/shared/BeneficiaryPicker';
+import { Switch } from '@/components/ui/switch';
 
 // food_quantity / food_description columns hold the item details for every donation type.
 const QUANTITY_HINTS: Record<string, string> = {
@@ -49,6 +51,12 @@ interface DonationFormProps {
   sponsorshipRequestId?: string;
   occasionId?: string;
   occasionName?: string;
+  /** From a reminder: who it is for and why; the reminder becomes "Donation Received". */
+  inNameOf?: string;
+  beneficiaryMemberId?: string | null;
+  beneficiaryRelation?: string;
+  reason?: string;
+  reminderId?: string;
   donation?: Donation;
   onSaved: (donation: Donation) => void;
   onCancel: () => void;
@@ -57,6 +65,7 @@ interface DonationFormProps {
 export function DonationForm({
   sponsorId, sponsorType = 'regular', sponsorName, sponsorshipRequestId, occasionId, occasionName,
   defaultCategory, occasionDate, donation, onSaved, onCancel,
+  inNameOf, beneficiaryMemberId, beneficiaryRelation, reason: presetReason, reminderId,
 }: DonationFormProps) {
   const { appUser } = useAuth();
   const isEdit = !!donation;
@@ -79,43 +88,24 @@ export function DonationForm({
     sponsor_category: (donation ? categoryOf(donation) : defaultCategory || (sponsorType === 'monthly' ? 'Monthly' : 'General')) as DonationCategory,
     occasion_date: donation?.occasion_date || occasionDate || '',
     walkin_name: donation?.sponsor_type === 'walkin' ? donation.sponsor_name || '' : '',
-    in_name_of: donation?.in_name_of || '',
-    reason: donation?.reason || (donation ? '' : reasonForCategory(defaultCategory || (sponsorType === 'monthly' ? 'Monthly' : 'General'))),
+    in_name_of: donation?.in_name_of || inNameOf || '',
+    beneficiary_member_id: (donation ? donation.beneficiary_member_id : beneficiaryMemberId) || null as string | null,
+    beneficiary_relation: donation?.beneficiary_relation || beneficiaryRelation || '',
+    reason: donation?.reason || presetReason || (donation ? '' : reasonForCategory(defaultCategory || (sponsorType === 'monthly' ? 'Monthly' : 'General'))),
     reason_detail: donation?.reason_detail || '',
+    received: donation ? donation.received !== false : true,
+    received_date: donation?.received_date || donation?.donation_date || new Date().toISOString().split('T')[0],
   });
-  const [reasonTouched, setReasonTouched] = useState(!!donation?.reason);
-  const [namePicks, setNamePicks] = useState<string[]>([]);
-
-  // Quick picks for "In the name of": the sponsor's saved family members and occasion people.
-  useEffect(() => {
-    if (!sponsorId || sponsorType === 'walkin') return;
-    let cancelled = false;
-    (async () => {
-      const names: (string | null)[] = [];
-      if (sponsorType === 'monthly') {
-        const { data } = await supabase.from('monthly_family_members').select('name').eq('monthly_sponsor_id', sponsorId);
-        names.push(...(data || []).map((r: { name: string | null }) => r.name));
-      } else {
-        const [fam, occ] = await Promise.all([
-          supabase.from('family_members').select('full_name').eq('sponsor_id', sponsorId),
-          supabase.from('special_occasions').select('person_name').eq('sponsor_id', sponsorId),
-        ]);
-        names.push(...(fam.data || []).map((r: { full_name: string | null }) => r.full_name));
-        names.push(...(occ.data || []).map((r: { person_name: string | null }) => r.person_name));
-      }
-      if (!cancelled) setNamePicks(inNameOfOptions(sponsorName || '', names));
-    })();
-    return () => { cancelled = true; };
-  }, [sponsorId, sponsorType, sponsorName]);
+  const [reasonTouched, setReasonTouched] = useState(!!donation?.reason || !!presetReason);
 
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const set = (key: string, value: string) => setForm((f) => ({
+  const set = (key: string, value: string | boolean | null) => setForm((f) => ({
     ...f,
     [key]: value,
     // The reason follows the category until it is picked by hand.
-    ...(key === 'sponsor_category' && !reasonTouched ? { reason: reasonForCategory(value) } : {}),
+    ...(key === 'sponsor_category' && !reasonTouched ? { reason: reasonForCategory(value as string) } : {}),
   }));
   const isFood = form.type === 'Food';
   const isMoney = form.type === 'Money';
@@ -140,6 +130,11 @@ export function DonationForm({
       occasion_id: occasionId || null,
       occasion_name: form.occasion_name || null,
       in_name_of: form.in_name_of.trim() || null,
+      beneficiary_member_id: form.in_name_of.trim() ? form.beneficiary_member_id : null,
+      beneficiary_relation: form.beneficiary_relation.trim() || null,
+      received: form.received,
+      received_date: form.received ? form.received_date || form.donation_date : null,
+      ...(reminderId ? { reminder_id: reminderId } : {}),
       reason: form.reason || null,
       reason_detail: form.reason_detail.trim() || null,
       donation_date: form.donation_date,
@@ -166,6 +161,11 @@ export function DonationForm({
       ? supabase.from('donations').update(row).eq('id', donation!.id).select().single()
       : supabase.from('donations').insert(row).select().single());
     const { data, error: err } = await save(editRow);
+    if (err?.code === 'PGRST204' && /'(beneficiary_member_id|beneficiary_relation|received|received_date|reminder_id)'/.test(err.message)) {
+      setBusy(false);
+      setError('The family member and received fields need database migration 00035. Run it in the Supabase SQL Editor, then try again.');
+      return;
+    }
     if (err?.code === 'PGRST204' && /'(in_name_of|reason|reason_detail)'/.test(err.message)) {
       setBusy(false);
       setError('"In the name of" and "Reason" need database migration 00033. Run it in the Supabase SQL Editor, then try again.');
@@ -182,11 +182,16 @@ export function DonationForm({
     notifyDrawerDataChanged();
 
     if (isEdit) {
-      onSaved(data as Donation);
+      // Marked received now: the acknowledgment to Udhaya Sir goes (automatic mode).
+      const saved = data as Donation;
+      if (form.received && donation!.received === false && saved.acknowledgment_status !== 'sent') {
+        autoAcknowledge(saved, walkin ? form.walkin_name : sponsorName || '').then((r) => r && notifyDrawerDataChanged());
+      }
+      onSaved(saved);
     } else {
       const newDonation = data as Donation;
-      // Automatic mode: the acknowledgment goes to Udhaya Sir now (in the background).
-      autoAcknowledge(newDonation, walkin ? form.walkin_name : sponsorName || '').then((r) => r && notifyDrawerDataChanged());
+      // Automatic mode: the acknowledgment goes to Udhaya Sir now (in the background) — once the amount is received.
+      if (form.received) autoAcknowledge(newDonation, walkin ? form.walkin_name : sponsorName || '').then((r) => r && notifyDrawerDataChanged());
 
       if (monthly || walkin) { onSaved(newDonation); return; }
 
@@ -251,24 +256,19 @@ export function DonationForm({
             </SelectContent>
           </Select>
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="in-name-of">In the name of <span className="text-muted-foreground font-normal">(optional)</span></Label>
-          <Input id="in-name-of" value={form.in_name_of} onChange={(e) => set('in_name_of', e.target.value)} placeholder="e.g. Amma, Late Sri Raman" />
-          {namePicks.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              {namePicks.map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  onClick={() => set('in_name_of', form.in_name_of === n ? '' : n)}
-                  className={`rounded-full border px-2.5 py-0.5 text-xs ${form.in_name_of === n ? 'border-primary bg-primary/10 text-primary' : 'border-input text-muted-foreground hover:text-foreground'}`}
-                >
-                  {n}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+        {sponsorType !== 'walkin' && sponsorId && (
+          <div className="sm:col-span-2">
+            <BeneficiaryPicker
+              sponsorId={sponsorId}
+              sponsorType={sponsorType === 'monthly' ? 'monthly' : 'regular'}
+              sponsorName={sponsorName || 'Sponsor'}
+              value={{ in_name_of: form.in_name_of, beneficiary_member_id: form.beneficiary_member_id, beneficiary_relation: form.beneficiary_relation }}
+              onChange={(v) => setForm((f) => ({ ...f, ...v }))}
+              onUseOccasion={(c) => { setReasonTouched(true); setForm((f) => ({ ...f, reason: c.reason, occasion_date: c.date })); }}
+              hideSuggestion={!!reminderId || isEdit}
+            />
+          </div>
+        )}
         <div className="space-y-1.5">
           <Label>Reason / Occasion</Label>
           <Select value={form.reason || 'none'} onValueChange={(v) => { setReasonTouched(true); set('reason', v === 'none' ? '' : v); }}>
@@ -284,6 +284,20 @@ export function DonationForm({
             placeholder={form.reason === 'Other' ? 'What is the occasion? *' : 'Details (optional), e.g. 60th birthday'}
             aria-label="Reason details"
           />
+        </div>
+        <div className="space-y-1.5 sm:col-span-2 rounded-lg border border-border p-3">
+          <div className="flex items-center justify-between gap-3">
+            <Label htmlFor="received">Amount received · தொகை பெறப்பட்டது</Label>
+            <Switch id="received" checked={form.received} onCheckedChange={(v) => set('received', v)} />
+          </div>
+          {form.received ? (
+            <div className="pt-2 max-w-xs space-y-1.5">
+              <Label className="text-xs text-muted-foreground">Received on</Label>
+              <DatePicker value={form.received_date} onChange={(v) => set('received_date', v)} />
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground pt-1">Pledged, not received yet. The acknowledgment to Udhaya Sir goes when it is marked received.</p>
+          )}
         </div>
         <div className="space-y-1.5">
           <Label>Donation Date</Label>
