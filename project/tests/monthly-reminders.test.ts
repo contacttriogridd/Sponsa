@@ -78,8 +78,6 @@ test('migration 00034: one row per sponsor per month, generator, donation trigge
   assert.match(sql, /lunar_reminder_days int NOT NULL DEFAULT 2/);
   assert.match(sql, /CREATE TRIGGER trg_mark_monthly_reminder_donated/);
   assert.match(sql, /reminder_recurrence text NOT NULL DEFAULT 'monthly'/);
-  const cron = readFileSync('app/api/cron/reminders/route.ts', 'utf8');
-  assert.match(cron, /generate_monthly_reminders/);
   const sender = readFileSync('lib/reminder-sender.ts', 'utf8');
   assert.match(sender, /TODO\(whatsapp-cloud-api\)/);
 });

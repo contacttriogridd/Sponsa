@@ -26,6 +26,7 @@ import { sendViaApi } from '@/lib/message-service';
 import type { SendMode } from '@/lib/messaging';
 
 export type ReminderChannelKind = 'link' | 'cloud_api';
+export type ChannelKind = ReminderChannelKind;
 
 export interface ReminderSendResult {
   ok: boolean;
@@ -56,4 +57,14 @@ export async function sendReminder(kind: ReminderChannelKind, phone: string, mes
   if (win && !win.closed) win.location.href = url;
   else window.open(url, '_blank', 'noopener');
   return { ok: true, channel: 'link' };
+}
+
+/**
+ * The one entry point for sending a message to a sponsor from the app's
+ * screens. The channel comes from Settings → WhatsApp send mode
+ * ("Manual" = WhatsApp link, one tap; "Automatic" = WhatsApp Business Cloud
+ * API). Screens never build links or call the API themselves.
+ */
+export function sendMessage(sendMode: SendMode, phone: string, message: string, win?: Window | null): Promise<ReminderSendResult> {
+  return sendReminder(channelFor(sendMode), phone, message, win);
 }
