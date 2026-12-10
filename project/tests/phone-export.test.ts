@@ -32,7 +32,8 @@ test('normalizePhone: invalid numbers are never guessed', () => {
 });
 
 test('normalizePhone: a foreign number written with + is kept', () => {
-  assert.deepEqual(normalizePhone('+44 7911 123456'), { e164: '+447911123456', waDigits: '447911123456', display: '+447911123456', country: '' });
+  assert.deepEqual(normalizePhone('+44 7911 123456'), { e164: '+447911123456', waDigits: '447911123456', display: '+44 791 112 3456', country: '44' });
+  assert.deepEqual(normalizePhone('+49 1512 3456789'), { e164: '+4915123456789', waDigits: '4915123456789', display: '+4915123456789', country: '' });
   assert.deepEqual(normalizePhone('00 971 50 123 4567'), { e164: '+971501234567', waDigits: '971501234567', display: '+971 50 123 4567', country: '971' });
   assert.equal(normalizePhone('+1 234'), null);
 });

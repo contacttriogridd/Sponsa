@@ -63,3 +63,13 @@ test('Migration 00032 mirrors the JS rules and logs unparsed numbers', () => {
   assert.match(sql, /CREATE TABLE IF NOT EXISTS phone_unparsed_numbers/);
   assert.match(sql, /ON CONFLICT DO NOTHING/);
 });
+
+test('Picker codes +1, +44, +65, +60: E.164 stored, digits-only links, bare digits still Indian', () => {
+  assert.equal(phoneFromParts('1', '202 555 0123')?.e164, '+12025550123');
+  assert.equal(phoneFromParts('44', '07911 123456')?.e164, '+447911123456');
+  assert.equal(phoneFromParts('65', '9123 4567')?.e164, '+6591234567');
+  assert.equal(phoneFromParts('60', '12 345 6789')?.e164, '+60123456789');
+  assert.equal(buildWhatsAppLink('+65 9123 4567'), 'https://api.whatsapp.com/send?phone=6591234567');
+  // Without "+", a 10-digit number starting 6–9 stays Indian (never read as +65 / +60).
+  assert.equal(toE164('6591234567'), '+916591234567');
+});

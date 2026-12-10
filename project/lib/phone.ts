@@ -28,6 +28,11 @@ export const COUNTRY_CODES: { code: string; name: string; flag: string; lengths:
   { code: '968', name: 'Oman', flag: '🇴🇲', lengths: [8] },
   { code: '965', name: 'Kuwait', flag: '🇰🇼', lengths: [8] },
   { code: '973', name: 'Bahrain', flag: '🇧🇭', lengths: [8] },
+  // Recognised only when written with "+" / "00" (their lengths overlap Indian numbers).
+  { code: '1', name: 'USA / Canada', flag: '🇺🇸', lengths: [] },
+  { code: '44', name: 'UK', flag: '🇬🇧', lengths: [] },
+  { code: '65', name: 'Singapore', flag: '🇸🇬', lengths: [] },
+  { code: '60', name: 'Malaysia', flag: '🇲🇾', lengths: [] },
 ];
 
 /** "+971 50 123 4567": the code, then the number in readable groups. */
