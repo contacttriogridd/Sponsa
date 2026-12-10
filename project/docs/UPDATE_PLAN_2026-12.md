@@ -1,0 +1,22 @@
+# VP Trust Sponsa: full update plan (December 2026)
+
+## Current schema (migrations 00001–00034)
+
+| Brief entity | Today | Gap |
+|---|---|---|
+| Sponsor | `sponsors` (regular) and `monthly_sponsors` (separate table, optional `sponsor_id` link). Phone E.164 (00029/00032). `monthly_sponsors.deleted_at` soft delete. | No sponsor type Normal/Monthly/Both on one record; no alternate phone on monthly; no soft delete on `sponsors`. |
+| Family member | `family_members` (regular), `monthly_family_members` (monthly) | Two tables; relation lists differ. |
+| Occasion | `special_occasions` (+ `occasion_types` master, 00017; yearly/lunar dates) | Reminder on/off + lead days per occasion type. |
+| Sponsorship plan | Spread over `monthly_sponsors.payment_day`, `.reminder_recurrence` (00034), `.sponsor_events` jsonb (00026) | No plan table; one sponsor can't have several dated plans with amount/start/end. |
+| Donation | `donations` (single source, 00027) + `in_name_of`, `reason`, `reason_detail` (00033) | No beneficiary link (family member id), relation, received status/date, reference no. separate from transaction id. |
+| Reminder | `monthly_due_reminders` (00034, monthly only), `sponsorship_reminders` (D-3/2/1), `reminders`, `monthly_sponsor_reminders` (star-day dedup) | Occasion reminders not in the same panel; no Skipped status; no Overdue group. |
+| Masters | `occasion_types`, `monthly_observances` (lunar dates 2026–2036, move/hide/note, CSV import), `message_templates`, `organization_settings` | Special day types fixed in code (7 keys); country codes in code; one ack recipient. |
+| Roles | `app_users.role`: admin / collector / viewer | Brief wants Admin + Staff. |
+| Activity log | `audit_logs` table exists (00001), not written by the app | Needs triggers. |
+
+## Already shipped (8–9 Dec, commits 2af9019…fe5892d)
+B1 (most), B2 (registration order + Name A–Z + date in row), B3 (in_name_of + reason, ack variables), B4 (monthly reminders panel, Send / Send all due, cron + on load), B5 (Amavasai/Pournami dates on dashboard with names inside the lead-day window).
+
+## Remaining work, by phase
+- **Phase 1 — B1–B5 gaps**: more country codes (+1, +44, +65, +60) from a Settings list; Next-due sort + phone search; donation form with family member pick / add inline, relation, received status, reference; reminder → donation prefill; reminders panel for occasions too, with Overdue, Mark sent, Skip, Record donation; day cards with up to 5 names + "+N more", status per name, the same on Calendar; moved lunar date moves its reminders.
+- **Phase 2 — Part C**: special day types master, country codes master, per-type lead days, multiple ack recipients, sending-mode switch, reports (by month / type / sponsor, unpaid monthly), JSON/CSV backup export, activity log triggers, soft delete + restore, global search, Admin/Staff roles.

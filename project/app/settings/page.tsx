@@ -6,6 +6,7 @@ import { Save, MessageCircle, Users, FileText, Settings2, CalendarDays } from 'l
 import { AppLayout } from '@/components/layout/AppLayout';
 import { PushNotificationsCard } from '@/components/shared/PushNotificationsCard';
 import { DonationContactSettings } from '@/components/settings/DonationContactSettings';
+import { BackupCard } from '@/components/settings/BackupCard';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -149,6 +150,7 @@ export default function SettingsPage() {
         </div>
 
         <PushNotificationsCard />
+        {isAdmin && <BackupCard />}
         <DonationContactSettings />
 
         <Card className="p-5 space-y-4">

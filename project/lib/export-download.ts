@@ -3,7 +3,7 @@
 import { buildCsv, reportFileName, monthlyReportCsvRows, type Cell, type MonthlyReport } from '@/lib/export';
 import { monthlyReportXlsx } from '@/lib/export-xlsx';
 
-function saveBlob(blob: Blob, filename: string) {
+export function saveBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = filename;
