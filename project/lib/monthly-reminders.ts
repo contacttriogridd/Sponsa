@@ -14,7 +14,7 @@
 import { addDays } from '@/lib/star-days';
 import { normalizePhone } from '@/lib/phone';
 import type { ObservanceView } from '@/lib/observances';
-import { isEligibleOn, matchesEvent, sponsorEventsOf } from '@/lib/event-wishes';
+import { sponsorsForDay } from '@/lib/day-sponsors';
 
 export const DEFAULT_LUNAR_REMINDER_DAYS = 2;
 /** Day-of-month reminders appear this many days ahead ("this week"). */
@@ -171,10 +171,8 @@ export function lunarDaysWithSponsors<S extends LunarSponsor>(sponsors: S[], eve
     .sort((a, b) => a.on.localeCompare(b.on))
     .map((event) => {
       const daysUntil = Math.round((Date.parse(`${event.on}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000);
-      const linked = sponsors
-        .filter((s) => !s.deleted_at && isEligibleOn(s, event.on))
-        .filter((s) => recurrenceOf(s) === event.event_key || sponsorEventsOf(s).some((x) => matchesEvent(x, event)))
-        .sort((a, b) => a.name.localeCompare(b.name));
+      // Every active monthly sponsor gives on every Amavasai and Pournami (lib/day-sponsors).
+      const linked = sponsorsForDay(event, sponsors);
       return { event, sponsors: linked, inWindow: daysUntil <= Math.max(0, lunarDays), daysUntil };
     });
 }

@@ -112,3 +112,75 @@ export async function markDueSkipped(row: DueReminderRow, by: By): Promise<strin
   notifyDrawerDataChanged();
   return error ? error.message : null;
 }
+
+// ---------------------------------------------------------------- day cards (B5)
+
+export interface DayStatusData {
+  reminders: { id: string; owner_id: string; reason_key: string; due_date: string; status: string }[];
+  donations: { monthly_sponsor_id: string | null; sponsor_id: string | null; occasion_date: string | null; donation_date: string; received: boolean | null }[];
+}
+
+/** Reminders and donations between two dates, for the Pending / Sent / Received status on day cards. */
+export async function loadDayStatusData(from: string, to: string): Promise<DayStatusData> {
+  const [r, d] = await Promise.all([
+    supabase.from('due_reminders').select('id, owner_id, reason_key, due_date, status').gte('due_date', from).lte('due_date', to),
+    supabase.from('donations').select('*').or(`and(donation_date.gte.${from},donation_date.lte.${to}),and(occasion_date.gte.${from},occasion_date.lte.${to})`),
+  ]);
+  return {
+    reminders: (r.error ? [] : r.data || []) as DayStatusData['reminders'],
+    donations: ((d.error ? [] : d.data || []) as Record<string, unknown>[]).map((x) => ({
+      monthly_sponsor_id: (x.monthly_sponsor_id as string) || null, sponsor_id: (x.sponsor_id as string) || null,
+      occasion_date: (x.occasion_date as string) || null, donation_date: x.donation_date as string,
+      received: x.received === undefined ? null : (x.received as boolean),
+    })),
+  };
+}
+
+export interface DayTarget {
+  ownerId: string;
+  kind: 'monthly' | 'regular';
+  date: string;
+  reasonKey: string;
+  reasonLabel: string;
+  observanceId?: string | null;
+  occasionId?: string | null;
+  beneficiaryName?: string | null;
+  beneficiaryMemberId?: string | null;
+  beneficiaryRelation?: string | null;
+}
+
+/** The sponsor as a reminder contact (with the monthly sponsor row for the request message). */
+export async function loadContact(id: string, kind: 'monthly' | 'regular'): Promise<DueContactFull | null> {
+  if (kind === 'monthly') {
+    const { data } = await supabase.from('monthly_sponsors').select('*, sponsors(whatsapp, phone)').eq('id', id).maybeSingle();
+    return data ? contactsFrom([data as MonthlyRow], [])[0] : null;
+  }
+  const { data } = await supabase.from('sponsors').select('id, full_name, preferred_name, phone, whatsapp, status, sponsorship_amount').eq('id', id).maybeSingle();
+  return data ? contactsFrom([], [data as RegularRow])[0] : null;
+}
+
+/**
+ * The reminder for a sponsor on a card's date — the one the generator made,
+ * or a new one (every monthly sponsor is on every Amavasai / Pournami card,
+ * not only those with a plan). Never a duplicate: same unique key.
+ */
+export async function ensureDayReminder(t: DayTarget, amount: number | null): Promise<{ row: DueReminderRow | null; error: string | null }> {
+  // Same key as the generator: family member id, else the lower-case name, else ''.
+  const key = t.beneficiaryMemberId || (t.beneficiaryName || '').trim().toLowerCase();
+  const find = () => (t.occasionId
+    ? supabase.from('due_reminders').select('*').eq('occasion_id', t.occasionId).eq('due_date', t.date).limit(1).maybeSingle()
+    : supabase.from('due_reminders').select('*').eq('owner_id', t.ownerId).eq('reason_key', t.reasonKey).eq('beneficiary_key', key).eq('due_date', t.date).maybeSingle());
+  const found = await find();
+  if (found.error) return { row: null, error: found.error.message };
+  if (found.data) return { row: found.data as DueReminderRow, error: null };
+  const { error } = await supabase.from('due_reminders').insert({
+    owner_id: t.ownerId,
+    monthly_sponsor_id: t.kind === 'monthly' ? t.ownerId : null,
+    sponsor_id: t.kind === 'regular' ? t.ownerId : null,
+    reason_key: t.reasonKey, reason_label: t.reasonLabel, observance_id: t.observanceId || null, occasion_id: t.occasionId || null,
+    beneficiary_name: t.beneficiaryName || null, beneficiary_member_id: t.beneficiaryMemberId || null, beneficiary_relation: t.beneficiaryRelation || null, beneficiary_key: key, due_date: t.date, amount,
+  });
+  if (error && error.code !== '23505') return { row: null, error: error.message };
+  const again = await find();
+  return { row: (again.data as DueReminderRow) || null, error: again.error?.message || null };
+}

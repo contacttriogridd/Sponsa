@@ -12,6 +12,9 @@ import type { ReminderItem } from '@/lib/today-reminders';
 import { BOARD_CATEGORIES, WINDOWS, boardCategoryOf, windowOf, type BoardCategory, type WindowKey } from '@/lib/dates-board';
 import { cn } from '@/lib/utils';
 import type { MonthlyFamilyMember, MonthlySponsor } from '@/lib/types';
+import { dayStatus, occasionReasonKey } from '@/lib/day-sponsors';
+import { loadDayStatusData, type DayStatusData } from '@/lib/reminders-due-store';
+import { DaySponsorNames, type DayName } from '@/components/shared/DaySponsorNames';
 
 export interface BoardEntry {
   key: string;
@@ -21,6 +24,8 @@ export interface BoardEntry {
   name: string;
   detail: string;
   open: () => void;
+  /** Birthdays, anniversaries, memorials: tap for Send reminder / Record donation, with status. */
+  day?: DayName;
 }
 
 /**
@@ -33,6 +38,9 @@ export function DatesBoard({ items }: { items: ReminderItem[] }) {
   const today = todayIst();
   const [starEntries, setStarEntries] = useState<BoardEntry[] | null>(null);
   const [active, setActive] = useState<WindowKey>('today');
+  const [statusData, setStatusData] = useState<DayStatusData>({ reminders: [], donations: [] });
+  const [version, setVersion] = useState(0);
+  useEffect(() => { loadDayStatusData(today, addDays(today, 31)).then(setStatusData); }, [today, version, items]);
 
   useEffect(() => {
     (async () => {
@@ -64,10 +72,11 @@ export function DatesBoard({ items }: { items: ReminderItem[] }) {
       out.push({
         key: `${key}|${item.date}`, category, date: item.date, days: item.days, name: item.name, detail: item.occasion,
         open: () => (item.monthlySponsor ? openMonthlySponsorDrawer(item.monthlySponsor.id) : item.sponsor ? openSponsorDrawer(item.sponsor.id) : undefined),
+        day: dayNameFor(item, category, statusData),
       });
     }
     return out.sort((a, b) => a.days - b.days || a.name.localeCompare(b.name));
-  }, [items, starEntries]);
+  }, [items, starEntries, statusData]);
 
   const counts = Object.fromEntries(WINDOWS.map((w) => [w.key, entries.filter((e) => windowOf(e.days) === w.key).length])) as Record<WindowKey, number>;
   const shown = entries.filter((e) => windowOf(e.days) === active);
@@ -102,7 +111,9 @@ export function DatesBoard({ items }: { items: ReminderItem[] }) {
                     {list.map((e) => (
                       <li key={e.key} className="text-sm flex items-start justify-between gap-2">
                         <span className="min-w-0">
-                          <button type="button" onClick={e.open} className="font-medium hover:text-primary text-left">{e.name}</button>
+                          {e.day
+                            ? <DaySponsorNames names={[e.day]} date={e.date} reasonKey={e.day.reasonKey || ''} reasonLabel={e.day.reasonLabel || e.detail} onChanged={() => setVersion((v) => v + 1)} />
+                            : <button type="button" onClick={e.open} className="font-medium hover:text-primary text-left">{e.name}</button>}
                           <span className="block text-xs text-muted-foreground truncate">{e.detail}</span>
                         </span>
                         <span className="text-xs text-muted-foreground text-right shrink-0">{formatStarDate(e.date).replace(/ \d{4}$/, '')}<span className="block">{whenLabel(e.days)}</span></span>
@@ -117,4 +128,24 @@ export function DatesBoard({ items }: { items: ReminderItem[] }) {
       )}
     </Card>
   );
+}
+
+/** Birthdays, anniversaries and memorials get a status and the tap actions; star and monthly dates keep their own screens. */
+function dayNameFor(item: ReminderItem, category: BoardCategory, data: DayStatusData): DayName | undefined {
+  if (category !== 'birthday' && category !== 'anniversary' && category !== 'memorial') return undefined;
+  const owner = item.monthlySponsor ? { id: item.monthlySponsor.id, kind: 'monthly' as const, name: item.monthlySponsor.name }
+    : item.sponsor ? { id: item.sponsor.id, kind: 'regular' as const, name: item.sponsor.preferred_name?.trim() || item.sponsor.full_name } : null;
+  if (!owner) return undefined;
+  const o = item.occasionRecord;
+  const reasonKey = o ? occasionReasonKey(o) : category;
+  return {
+    ...owner,
+    status: dayStatus(owner.id, item.date, '', data.reminders, data.donations),
+    // As the generator stores it (part of the no-duplicates key); shown only when it is someone else.
+    beneficiaryName: o?.person_name || (item.personName && item.personName !== owner.name ? item.personName : null),
+    beneficiaryMemberId: o?.family_member_id || null,
+    beneficiaryRelation: o?.relationship || null,
+    occasionId: o?.id || null,
+    reasonKey, reasonLabel: o?.occasion_type || item.occasion, date: item.date,
+  };
 }

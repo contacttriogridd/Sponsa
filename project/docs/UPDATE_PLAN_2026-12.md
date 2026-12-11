@@ -20,3 +20,14 @@ B1 (most), B2 (registration order + Name A–Z + date in row), B3 (in_name_of + 
 ## Remaining work, by phase
 - **Phase 1 — B1–B5 gaps**: more country codes (+1, +44, +65, +60) from a Settings list; Next-due sort + phone search; donation form with family member pick / add inline, relation, received status, reference; reminder → donation prefill; reminders panel for occasions too, with Overdue, Mark sent, Skip, Record donation; day cards with up to 5 names + "+N more", status per name, the same on Calendar; moved lunar date moves its reminders.
 - **Phase 2 — Part C**: special day types master, country codes master, per-type lead days, multiple ack recipients, sending-mode switch, reports (by month / type / sponsor, unpaid monthly), JSON/CSV backup export, activity log triggers, soft delete + restore, global search, Admin/Staff roles.
+
+## Phase 1 status (11 Dec 2026)
+
+- B1–B5 done and committed. Migrations to run, in order: **00035**, **00036**. Each prints before/after record counts.
+- **B5 root cause:** the Amavasai / Pournami card listed only monthly sponsors *linked* to the day (Monthly Event list or
+  reminder setting), and dates beyond the "days before" window showed only a count ("2 sponsors"). So Amavasai 7 Jan
+  (no linked sponsors) showed nobody, and Pournami 23 Dec showed a number with no names.
+  Fix: every active monthly sponsor is on every Amavasai and Pournami (`lib/day-sponsors.ts → sponsorsForDay`), every
+  card shows names (5, then "+N more"), and each name has Pending / Sent / Received status. Regression test:
+  `tests/day-sponsors.test.ts`.
+- Phase 2 (Part C: Settings masters, reports, activity log, restore, global search, roles) follows after Phase 1 is live.

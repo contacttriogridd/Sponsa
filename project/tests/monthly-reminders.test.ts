@@ -53,7 +53,7 @@ test('due labels', () => {
   assert.equal(dueLabel('2026-12-06', TODAY), 'Overdue · 2 days');
 });
 
-test('dashboard Amavasai / Pournami: dates at the top, linked monthly sponsors from N days before', () => {
+test('dashboard Amavasai / Pournami: every active monthly sponsor on every lunar day (B5 root cause)', () => {
   const obs = (id: string, date: string, key: Observance['event_key']): Observance => ({ id, date, event_key: key, event_en: key, event_ta: key, is_hidden: false, override_date: null, note: null, source: 'csv', created_at: '', updated_at: '' } as Observance);
   const events = observanceViews([obs('o1', '2026-12-09', 'amavasai'), obs('o2', '2026-12-11', 'pradosham'), obs('o3', '2026-12-24', 'pournami'), obs('o4', '2027-01-08', 'amavasai')], TODAY, '2027-01-31');
   const sponsors = [
@@ -64,9 +64,9 @@ test('dashboard Amavasai / Pournami: dates at the top, linked monthly sponsors f
   ];
   const days = lunarDaysWithSponsors(sponsors, events, TODAY);
   assert.deepEqual(days.map((d) => [d.event.on, d.event.event_key, d.inWindow, d.sponsors.map((s) => s.name)]), [
-    ['2026-12-09', 'amavasai', true, ['Kumar', 'Lakshmi']],
-    ['2026-12-24', 'pournami', false, ['Mani']],
-    ['2027-01-08', 'amavasai', false, ['Kumar', 'Lakshmi']],
+    ['2026-12-09', 'amavasai', true, ['Kumar', 'Lakshmi', 'Mani']],
+    ['2026-12-24', 'pournami', false, ['Kumar', 'Lakshmi', 'Mani']],
+    ['2027-01-08', 'amavasai', false, ['Kumar', 'Lakshmi', 'Mani']],
   ]);
 });
 

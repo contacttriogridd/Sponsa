@@ -29,6 +29,9 @@ import type { MonthlyFamilyMember, MonthlySponsor } from '@/lib/types';
 import { PhoneLink } from '@/components/shared/PhoneLink';
 import { buildCallLink, displayPhone } from '@/lib/phone';
 import { AMOUNT_NOT_SET, AMOUNT_NOT_SET_EN, amountLabel } from '@/lib/amount';
+import { dayStatus, sponsorsForDay } from '@/lib/day-sponsors';
+import { loadDayStatusData, type DayStatusData } from '@/lib/reminders-due-store';
+import { DaySponsorNames } from '@/components/shared/DaySponsorNames';
 
 const WEEKDAYS = [
   { ta: 'ஞாயிறு', en: 'Sun' }, { ta: 'திங்கள்', en: 'Mon' }, { ta: 'செவ்வாய்', en: 'Tue' }, { ta: 'புதன்', en: 'Wed' },
@@ -59,6 +62,8 @@ export default function StarCalendarPage() {
   const [addKey, setAddKey] = useState<ObservanceKey>('amavasai');
   const [addError, setAddError] = useState<string | null>(null);
   const reloadEvents = () => setEventsVersion((v) => v + 1);
+  const [statusData, setStatusData] = useState<DayStatusData>({ reminders: [], donations: [] });
+  useEffect(() => { loadDayStatusData(today, addDays(today, 31)).then(setStatusData); }, [today, eventsVersion]);
 
   const first = `${year}-${String(month + 1).padStart(2, '0')}-01`;
   const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
@@ -255,12 +260,23 @@ export default function StarCalendarPage() {
               {upcomingList.map((entry) => entry.kind === 'star'
                 ? <UpcomingCard key={`${entry.item.sponsor.id}-${entry.date}`} item={entry.item} />
                 : (
-                  <Card key={entry.item.id} className="px-4 py-3 flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium w-24 shrink-0">{shortDay(entry.date)}</span>
-                    <ObservanceChip item={entry.item} isAdmin={isAdmin} onChanged={reloadEvents} variant="row" />
+                  <Card key={entry.item.id} className="px-4 py-3">
                     {(() => {
-                      const n = eventWishesOn(sponsors, [entry.item], entry.date).length;
-                      return <span className="text-xs text-muted-foreground ml-auto">{n} sponsor{n === 1 ? '' : 's'}</span>;
+                      const ev = entry.item;
+                      const names = sponsorsForDay(ev, sponsors).map((sp) => ({
+                        id: sp.id, kind: 'monthly' as const, name: sp.name, amount: sp.monthly_amount,
+                        status: dayStatus(sp.id, ev.on, ev.event_key, statusData.reminders, statusData.donations),
+                      }));
+                      return (
+                        <>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-medium w-24 shrink-0">{shortDay(entry.date)}</span>
+                            <ObservanceChip item={ev} isAdmin={isAdmin} onChanged={reloadEvents} variant="row" />
+                            <span className="text-xs text-muted-foreground ml-auto">{names.length} sponsor{names.length === 1 ? '' : 's'}</span>
+                          </div>
+                          <DaySponsorNames names={names} date={ev.on} reasonKey={ev.event_key} reasonLabel={`${ev.label.en} · ${ev.label.ta}`} observanceId={ev.id} onChanged={reloadEvents} />
+                        </>
+                      );
                     })()}
                   </Card>
                 ))}

@@ -8,12 +8,20 @@ import type { Donation, MonthlySponsor, SpecialOccasion, Sponsor, SponsorshipReq
 import { getUpcomingOccasions } from '@/lib/date-utils';
 import { getTodayIST } from '@/lib/dateHelpers';
 import { monthlySponsorEvent, occasionEvent, occurrencesBetween, shiftDate, sponsorshipEvent } from '@/lib/recurrence';
+import { loadObservances } from '@/lib/observances-store';
+import { OBSERVANCE_META } from '@/lib/observances';
+import { sponsorsForDay } from '@/lib/day-sponsors';
+import { UpcomingObservancesCard } from '@/components/monthly/UpcomingObservancesCard';
+import { DatesBoard } from '@/components/dashboard/DatesBoard';
+import { loadReminderData, type ReminderData } from '@/lib/today-reminders-store';
 
 const dateKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export default function CalendarPage() {
   const router = useRouter();
   const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [reminders, setReminders] = useState<ReminderData | null>(null);
+  useEffect(() => { loadReminderData(true).then(setReminders).catch(() => null); }, []);
 
   useEffect(() => {
     (async () => {
@@ -56,7 +64,14 @@ export default function CalendarPage() {
       const donationEvents: CalendarEvent[] = ((d.data || []) as Donation[]).map((don) => ({
         date: don.donation_date, title: don.occasion_name || 'Donation', type: 'donation', sponsorId: don.sponsor_id,
       }));
-      setEvents([...occasionEvents, ...repeating, ...sponsorships, ...monthly, ...donationEvents]);
+      // Amavasai, Pournami and other special days (Star Calendar dates, moved / hidden by an admin), with sponsor counts.
+      const activeMonthly = (m.error ? [] : m.data || []) as MonthlySponsor[];
+      const observances = await loadObservances(from, to).catch(() => []);
+      const special: CalendarEvent[] = observances.map((e) => {
+        const n = sponsorsForDay(e, activeMonthly).length;
+        return { date: e.on, title: `${OBSERVANCE_META[e.event_key].icon} ${OBSERVANCE_META[e.event_key].ta}${n ? ` · ${n}` : ''}`, type: 'other' as const };
+      });
+      setEvents([...special, ...occasionEvents, ...repeating, ...sponsorships, ...monthly, ...donationEvents]);
     })();
   }, []);
 
@@ -66,9 +81,11 @@ export default function CalendarPage() {
         <div>
           <p className="text-sm text-muted-foreground">Plan ahead</p>
           <h1 className="text-2xl font-semibold mt-1">Calendar</h1>
-          <p className="text-sm text-muted-foreground mt-1">Birthdays, anniversaries, donations, and follow-ups in one view.</p>
+          <p className="text-sm text-muted-foreground mt-1 break-words">Birthdays, anniversaries, Amavasai, Pournami, special days, donations and follow-ups in one view.</p>
         </div>
         <Calendar events={events} onEventClick={(e) => { if (e.sponsorId) router.push(`/sponsors/${e.sponsorId}`); }} />
+        <UpcomingObservancesCard />
+        <DatesBoard items={reminders?.items || []} />
       </div>
     </AppLayout>
   );
