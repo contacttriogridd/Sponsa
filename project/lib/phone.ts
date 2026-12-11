@@ -188,3 +188,29 @@ export function normalizeIndianNumber(phone: string | null | undefined): string 
   const n = normalizePhone(phone);
   return n && n.waDigits.startsWith('91') && n.waDigits.length === 12 ? n.waDigits : null;
 }
+
+// ---------------------------------------------------------------- picker list (Settings → Country codes, migration 00037)
+
+export interface PickerCode { code: string; name: string; flag: string }
+
+/** The list saved in Settings, cleaned (digits 1–4, no repeats, India first); the built-in list when none is saved. */
+export function pickerCodes(saved: unknown): PickerCode[] {
+  const list = Array.isArray(saved) ? saved : null;
+  const raw: PickerCode[] = list
+    ? list.map((x) => ({
+        code: String((x as PickerCode)?.code ?? '').replace(/\D/g, ''),
+        name: String((x as PickerCode)?.name ?? '').trim(),
+        flag: String((x as PickerCode)?.flag ?? '').trim() || '🌐',
+      }))
+    : COUNTRY_CODES.map(({ code, name, flag }) => ({ code, name, flag }));
+  const seen = new Set<string>();
+  const out = raw.filter((c) => /^\d{1,4}$/.test(c.code) && !seen.has(c.code) && seen.add(c.code));
+  if (!out.some((c) => c.code === '91')) out.unshift({ code: '91', name: 'India', flag: '🇮🇳' });
+  return [out.find((c) => c.code === '91')!, ...out.filter((c) => c.code !== '91')];
+}
+
+/** Which picker code a full +number belongs to (longest match), or null. */
+export function pickerCodeOf(e164: string, codes: PickerCode[]): string | null {
+  const digits = e164.replace(/\D/g, '');
+  return [...codes].sort((a, b) => b.code.length - a.code.length).find((c) => digits.startsWith(c.code) && digits.length - c.code.length >= 7)?.code ?? null;
+}

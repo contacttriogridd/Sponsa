@@ -6,7 +6,7 @@ import { logMessage } from '@/lib/message-service';
 import { whatsappNumber } from '@/lib/phone';
 import { notifyDrawerDataChanged } from '@/lib/drawer-store';
 import { DEFAULT_LUNAR_REMINDER_DAYS } from '@/lib/monthly-reminders';
-import { OVERDUE_WINDOW, generateWindow, endOfMonth, type DueContact, type DueReminderRow, type DueStatus } from '@/lib/reminders-due';
+import { OVERDUE_WINDOW, generateWindow, endOfMonth, leadDaysFrom, type LeadDays, type DueContact, type DueReminderRow, type DueStatus } from '@/lib/reminders-due';
 import type { ChannelKind } from '@/lib/reminder-sender';
 
 export { endOfNextMonth, endOfMonth } from '@/lib/reminders-due';
@@ -36,6 +36,8 @@ export interface DuePanelData {
   rows: DueReminderRow[];
   contacts: DueContactFull[];
   lunarDays: number;
+  /** Settings → Lead days per type (migration 00037). */
+  leadDays: LeadDays;
   /** This month: counts by status. */
   month: Record<DueStatus, number>;
 }
@@ -61,14 +63,14 @@ export function contactsFrom(monthly: MonthlyRow[], regular: RegularRow[]): DueC
 export async function loadDuePanel(today: string): Promise<DuePanelData> {
   const monthFrom = `${today.slice(0, 7)}-01`;
   const [near, mine, { data: monthly }, { data: regular }, { data: org }] = await Promise.all([
-    supabase.from('due_reminders').select('*').gte('due_date', addDays(today, -OVERDUE_WINDOW)).lte('due_date', addDays(today, 20)),
+    supabase.from('due_reminders').select('*').gte('due_date', addDays(today, -OVERDUE_WINDOW)).lte('due_date', addDays(today, 31)),
     supabase.from('due_reminders').select('status').gte('due_date', monthFrom).lte('due_date', endOfMonth(today)),
     supabase.from('monthly_sponsors').select('*, sponsors(whatsapp, phone)'),
     supabase.from('sponsors').select('id, full_name, preferred_name, phone, whatsapp, status, sponsorship_amount'),
     supabase.from('organization_settings').select('*').limit(1).maybeSingle(),
   ]);
   const empty = { pending: 0, sent: 0, donated: 0, skipped: 0 };
-  if (near.error) return { ready: false, rows: [], contacts: [], lunarDays: DEFAULT_LUNAR_REMINDER_DAYS, month: empty };
+  if (near.error) return { ready: false, rows: [], contacts: [], lunarDays: DEFAULT_LUNAR_REMINDER_DAYS, leadDays: {}, month: empty };
   const month = { ...empty };
   for (const r of (mine.data || []) as { status: DueStatus }[]) month[r.status]++;
   return {
@@ -76,6 +78,7 @@ export async function loadDuePanel(today: string): Promise<DuePanelData> {
     rows: (near.data || []) as DueReminderRow[],
     contacts: contactsFrom((monthly || []) as MonthlyRow[], (regular || []) as RegularRow[]),
     lunarDays: (org as { lunar_reminder_days?: number | null } | null)?.lunar_reminder_days ?? DEFAULT_LUNAR_REMINDER_DAYS,
+    leadDays: leadDaysFrom((org as { lead_days?: unknown } | null)?.lead_days),
     month,
   };
 }

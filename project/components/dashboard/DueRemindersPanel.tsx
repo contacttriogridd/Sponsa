@@ -54,7 +54,7 @@ export function DueRemindersPanel() {
   const refresh = useCallback(() => { load(); }, [load]);
   useDrawerDataChanged(refresh);
 
-  const groups = useMemo(() => (data?.ready ? groupDue(data.rows, data.contacts, today, data.lunarDays) : { overdue: [], today: [], week: [] }), [data, today]);
+  const groups = useMemo(() => (data?.ready ? groupDue(data.rows, data.contacts, today, data.lunarDays, data.leadDays) : { overdue: [], today: [], week: [] }), [data, today]);
   const all = useMemo(() => [...groups.overdue, ...groups.today, ...groups.week], [groups]);
   const sendable = all.filter((i) => i.validPhone);
   const kind = ctx ? channelFor(ctx.sendMode) : 'link';

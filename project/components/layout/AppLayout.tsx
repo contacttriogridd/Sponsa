@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/lib/auth-context';
+import { ROLE_LABELS } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Input } from '@/components/ui/input';
@@ -161,7 +162,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           </Avatar>
           <div className="flex-1 min-w-0">
             <div className="text-sm font-medium truncate">{appUser.full_name || appUser.email}</div>
-            <div className="text-xs text-muted-foreground capitalize">{appUser.role}</div>
+            <div className="text-xs text-muted-foreground">{ROLE_LABELS[appUser.role] || appUser.role}</div>
           </div>
         </div>
         <Button
@@ -219,16 +220,20 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             <div className="relative hidden md:block">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="Search sponsors..."
+                placeholder="Search everything…"
+                aria-label="Search sponsors, family members and donations"
                 className="pl-9 w-64"
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     const value = (e.target as HTMLInputElement).value;
-                    router.push(`/sponsors?q=${encodeURIComponent(value)}`);
+                    router.push(`/search?q=${encodeURIComponent(value)}`);
                   }
                 }}
               />
             </div>
+            <Link href="/search" className="md:hidden" aria-label="Search">
+              <Button size="icon" variant="ghost"><Search className="h-5 w-5" /></Button>
+            </Link>
             <NotificationBell />
             <Link href="/sponsors/new" className="sm:hidden">
               <Button size="icon" variant="ghost">

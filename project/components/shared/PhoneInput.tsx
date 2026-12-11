@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { Input } from '@/components/ui/input';
-import { COUNTRY_CODES, FOREIGN_PHONE_ERROR, PHONE_INPUT_ERROR, normalizePhone, phoneFromParts } from '@/lib/phone';
+import { FOREIGN_PHONE_ERROR, PHONE_INPUT_ERROR, normalizePhone, phoneFromParts, pickerCodeOf, pickerCodes, type PickerCode } from '@/lib/phone';
+import { usePickerCodes } from '@/lib/country-codes-store';
 import { cn } from '@/lib/utils';
 
 interface PhoneInputProps {
@@ -19,11 +20,12 @@ interface PhoneInputProps {
 const OTHER = 'other';
 
 /** Country and number-without-code for a stored value. Unknown codes go to "Other" with the full +number. */
-function split(value: string | null | undefined): { country: string; local: string } {
+function split(value: string | null | undefined, codes: PickerCode[] = pickerCodes(null)): { country: string; local: string } {
   const v = (value || '').trim();
   if (!v) return { country: '91', local: '' };
   const n = normalizePhone(v);
-  if (n && COUNTRY_CODES.some((c) => c.code === n.country)) return { country: n.country, local: n.waDigits.slice(n.country.length) };
+  const code = n ? (codes.some((c) => c.code === n.country) ? n.country : pickerCodeOf(n.e164, codes)) : null;
+  if (n && code) return { country: code, local: n.waDigits.slice(code.length) };
   if (n) return { country: OTHER, local: n.e164 };
   // Invalid as saved: show it so it can be corrected.
   return v.startsWith('+') ? { country: OTHER, local: v } : { country: '91', local: v.replace(/\D/g, '') };
@@ -43,6 +45,7 @@ function compose(country: string, local: string): string {
  * the code. Pasting a full "+971…" number switches the country automatically.
  */
 export function PhoneInput({ id, value, onChange, placeholder, disabled, className }: PhoneInputProps) {
+  const listed = usePickerCodes();
   const [country, setCountry] = useState(() => split(value).country);
   const [text, setText] = useState(() => split(value).local);
   const [touched, setTouched] = useState(false);
@@ -52,13 +55,15 @@ export function PhoneInput({ id, value, onChange, placeholder, disabled, classNa
     const current = compose(country, text);
     const incoming = normalizePhone(value)?.e164 ?? (value || '').trim();
     if (current !== incoming) {
-      const s = split(value);
+      const s = split(value, listed);
       setCountry(s.country);
       setText(s.local);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
 
+  // A saved number whose country was later taken off the list still shows its code.
+  const codes = country === OTHER || listed.some((c) => c.code === country) ? listed : [...listed, { code: country, name: '', flag: '🌐' }];
   const composed = compose(country, text);
   const invalid = composed !== '' && !normalizePhone(composed);
   const error = country === '91' ? PHONE_INPUT_ERROR : FOREIGN_PHONE_ERROR;
@@ -72,11 +77,12 @@ export function PhoneInput({ id, value, onChange, placeholder, disabled, classNa
     // A full international number pasted or typed with "+" / "00": pick its country.
     if (trimmed.startsWith('+') || (trimmed.replace(/\D/g, '').startsWith('00') && trimmed.replace(/\D/g, '').length > 6)) {
       const n = normalizePhone(trimmed);
-      if (n && COUNTRY_CODES.some((c) => c.code === n.country)) {
-        const local = n.waDigits.slice(n.country.length);
-        setCountry(n.country);
+      const code = n ? (codes.some((c) => c.code === n.country) ? n.country : pickerCodeOf(n.e164, codes)) : null;
+      if (n && code) {
+        const local = n.waDigits.slice(code.length);
+        setCountry(code);
         setText(local);
-        emit(n.country, local);
+        emit(code, local);
         return;
       }
       const next = `+${trimmed.replace(/\D/g, '').replace(/^00/, '')}`;
@@ -116,7 +122,7 @@ export function PhoneInput({ id, value, onChange, placeholder, disabled, classNa
           disabled={disabled}
           className="shrink-0 rounded-l-md border-0 border-r border-input bg-muted/40 pl-2 pr-1 text-sm text-foreground focus:outline-none"
         >
-          {COUNTRY_CODES.map((c) => (
+          {codes.map((c) => (
             <option key={c.code} value={c.code}>
               {c.flag} +{c.code}
             </option>

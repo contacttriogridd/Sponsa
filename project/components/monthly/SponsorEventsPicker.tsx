@@ -1,10 +1,12 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { Check } from 'lucide-react';
+import { ensureSpecialDayTypes } from '@/lib/observances-store';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { OBSERVANCE_CHIP } from '@/components/monthly/ObservanceChip';
-import { OBSERVANCE_KEYS, OBSERVANCE_META, type ObservanceKey } from '@/lib/observances';
+import { INACTIVE_OBSERVANCE_KEYS, OBSERVANCE_KEYS, OBSERVANCE_META, type ObservanceKey } from '@/lib/observances';
 import { PAKSHA_OPTIONS, hasPaksha, sponsorEventsOf, type EventPaksha, type SponsorEvent } from '@/lib/event-wishes';
 import { cn } from '@/lib/utils';
 
@@ -35,6 +37,9 @@ interface Props {
 
 /** "Monthly Events (மாதாந்திர விசேஷ நாட்கள்)": the Star Calendar's events as multi-select chips. */
 export function SponsorEventsPicker({ value, onChange, monthlyAmount }: Props) {
+  // Special day types from Settings (new types, switched-off ones hidden unless already chosen).
+  const [, setTypesVersion] = useState(0);
+  useEffect(() => { ensureSpecialDayTypes().then(() => setTypesVersion((v) => v + 1)); }, []);
   const selected = new Map(value.map((d) => [d.event_key, d]));
 
   const toggle = (key: ObservanceKey) => {
@@ -50,7 +55,7 @@ export function SponsorEventsPicker({ value, onChange, monthlyAmount }: Props) {
         <p className="text-xs text-muted-foreground mt-0.5">Sponsor will get a wish message on each selected event day.</p>
       </div>
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Monthly events">
-        {OBSERVANCE_KEYS.map((key) => {
+        {OBSERVANCE_KEYS.filter((k) => !INACTIVE_OBSERVANCE_KEYS.has(k) || value.some((v) => v.event_key === k)).map((key) => {
           const on = selected.has(key);
           const meta = OBSERVANCE_META[key];
           return (

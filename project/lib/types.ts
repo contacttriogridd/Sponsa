@@ -445,3 +445,11 @@ export interface MonthlyFamilyMember {
   created_at: string;
   updated_at: string;
 }
+
+/** Admin and Staff (collector and the older 'staff' value have the same rights; migration 00037). View only stays. */
+export const ROLE_LABELS: Record<UserRole, string> = { admin: 'Admin', collector: 'Staff', staff: 'Staff', viewer: 'View only' };
+
+/** The app checks 'collector' for Staff rights; an older 'staff' user gets the same. */
+export function normalizeAppUser<T extends { role: UserRole }>(u: T): T {
+  return u.role === 'staff' ? { ...u, role: 'collector' } : u;
+}

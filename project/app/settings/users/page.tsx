@@ -14,10 +14,16 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { supabase } from '@/lib/supabase/client';
 import { useAuth } from '@/lib/auth-context';
-import type { AppUser, UserRole } from '@/lib/types';
+import { ROLE_LABELS, type AppUser, type UserRole } from '@/lib/types';
 import { PhoneInput, phoneForSave } from '@/components/shared/PhoneInput';
 
-const ROLES: UserRole[] = ['admin', 'collector', 'staff', 'viewer'];
+// Admin: everything (settings, delete, restore, reports export). Staff: sponsors, donations, reminders. View only: read.
+const ROLES: UserRole[] = ['admin', 'collector', 'viewer'];
+const ROLE_HELP: Partial<Record<UserRole, string>> = {
+  admin: 'Everything, including Settings, deleting and restoring, and user accounts.',
+  collector: 'Sponsors, donations, reminders and messages. No Settings or restore.',
+  viewer: 'Can look, not change.',
+};
 
 export default function UsersPage() {
   const { appUser } = useAuth();
@@ -95,7 +101,7 @@ export default function UsersPage() {
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-medium">{u.full_name || u.email}</span>
                     <span className={`text-xs px-2 py-0.5 rounded-full font-medium capitalize ${roleColor[u.role] || roleColor.viewer}`}>
-                      {u.role}
+                      {ROLE_LABELS[u.role] || u.role}
                     </span>
                     {!u.active && <Badge variant="secondary" className="text-xs">Inactive</Badge>}
                     {u.id === appUser?.id && <Badge variant="outline" className="text-xs">You</Badge>}
@@ -136,12 +142,13 @@ export default function UsersPage() {
               </div>
               <div className="space-y-1.5">
                 <Label>Role</Label>
-                <Select value={form.role} onValueChange={(v) => set('role', v)}>
+                <Select value={form.role === 'staff' ? 'collector' : form.role} onValueChange={(v) => set('role', v)}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {ROLES.map((r) => <SelectItem key={r} value={r} className="capitalize">{r}</SelectItem>)}
+                    {ROLES.map((r) => <SelectItem key={r} value={r}>{ROLE_LABELS[r]}</SelectItem>)}
                   </SelectContent>
                 </Select>
+                <p className="text-xs text-muted-foreground">{ROLE_HELP[form.role === 'staff' ? 'collector' : form.role]}</p>
               </div>
               <div className="flex items-center gap-2">
                 <Switch id="active" checked={form.active} onCheckedChange={(v) => set('active', v)} />

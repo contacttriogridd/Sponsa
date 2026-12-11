@@ -2,7 +2,20 @@
 
 import { supabase } from '@/lib/supabase/client';
 import { addDays } from '@/lib/star-days';
-import { observanceViews, type Observance, type ObservanceInput, type ObservanceKey, type ObservanceView, OBSERVANCE_META } from '@/lib/observances';
+import { applySpecialDayTypes, INACTIVE_OBSERVANCE_KEYS, observanceViews, type SpecialDayType, type Observance, type ObservanceInput, type ObservanceKey, type ObservanceView, OBSERVANCE_META } from '@/lib/observances';
+
+let typesLoaded: Promise<void> | null = null;
+
+/** Settings → Special day types, applied once per page load (or again after an edit). Before migration 00037: built-ins only. */
+export function ensureSpecialDayTypes(force = false): Promise<void> {
+  if (force || !typesLoaded) {
+    typesLoaded = (async () => {
+      const { data, error } = await supabase.from('special_day_types').select('*');
+      if (!error && data) applySpecialDayTypes(data as SpecialDayType[]);
+    })().catch(() => undefined);
+  }
+  return typesLoaded;
+}
 
 const COLUMNS = 'id, date, event_key, event_en, event_ta, is_hidden, override_date, note, source, created_at, updated_at';
 
@@ -13,6 +26,7 @@ const COLUMNS = 'id, date, event_key, event_en, event_ta, is_hidden, override_da
  * Returns [] if migration 00025 is not applied yet.
  */
 export async function loadObservances(from: string, to: string, includeHidden = false): Promise<ObservanceView[]> {
+  await ensureSpecialDayTypes();
   const lo = addDays(from, -16);
   const hi = addDays(to, 16);
   const { data, error } = await supabase
@@ -21,7 +35,8 @@ export async function loadObservances(from: string, to: string, includeHidden = 
     .or(`and(date.gte.${lo},date.lte.${hi}),and(override_date.gte.${lo},override_date.lte.${hi})`)
     .order('date');
   if (error) return [];
-  return observanceViews((data || []) as Observance[], from, to, includeHidden);
+  // Types switched off in Settings are not shown (paksha still uses every Amavasai / Pournami).
+  return observanceViews((data || []) as Observance[], from, to, includeHidden).filter((v) => !INACTIVE_OBSERVANCE_KEYS.has(v.event_key));
 }
 
 /**

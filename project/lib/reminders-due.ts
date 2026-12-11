@@ -80,8 +80,18 @@ export function istToday(now = Date.now()): string {
 
 export const isSpecialDay = (r: Pick<DueReminderRow, 'reason_key' | 'observance_id' | 'occasion_id'>) => !!r.observance_id || (r.reason_key !== 'fixed_day' && !r.occasion_id);
 
-export function showFrom(r: Pick<DueReminderRow, 'due_date' | 'reason_key' | 'observance_id' | 'occasion_id'>, lunarDays = DEFAULT_LUNAR_REMINDER_DAYS): string {
-  return addDays(r.due_date, -(isSpecialDay(r) ? Math.max(0, lunarDays) : WEEK_DAYS));
+/** Settings → Lead days: days before the date a reminder shows, by reason (fixed_day, amavasai, birthday, …). */
+export type LeadDays = Record<string, number>;
+
+/** Days before: the type's own setting, else the special-day setting (lunarDays), else a week. 0–30. */
+export function leadDaysFor(r: Pick<DueReminderRow, 'reason_key' | 'observance_id' | 'occasion_id'>, lunarDays = DEFAULT_LUNAR_REMINDER_DAYS, lead: LeadDays = {}): number {
+  const own = lead[r.reason_key];
+  const n = typeof own === 'number' && Number.isFinite(own) ? own : isSpecialDay(r) ? lunarDays : WEEK_DAYS;
+  return Math.min(30, Math.max(0, Math.round(n)));
+}
+
+export function showFrom(r: Pick<DueReminderRow, 'due_date' | 'reason_key' | 'observance_id' | 'occasion_id'>, lunarDays = DEFAULT_LUNAR_REMINDER_DAYS, lead: LeadDays = {}): string {
+  return addDays(r.due_date, -leadDaysFor(r, lunarDays, lead));
 }
 
 /** The unique key, as in the database: owner | reason | beneficiary | date. */
@@ -100,7 +110,7 @@ export interface DueItem<C extends DueContact = DueContact> {
  * The panel: pending reminders of active sponsors — Overdue (up to two weeks),
  * Today, This week. Sent, received and skipped ones are not shown again.
  */
-export function groupDue<C extends DueContact>(rows: DueReminderRow[], contacts: C[], today: string, lunarDays = DEFAULT_LUNAR_REMINDER_DAYS) {
+export function groupDue<C extends DueContact>(rows: DueReminderRow[], contacts: C[], today: string, lunarDays = DEFAULT_LUNAR_REMINDER_DAYS, lead: LeadDays = {}) {
   const byId = new Map(contacts.map((c) => [c.id, c]));
   const items: DueItem<C>[] = [];
   const seen = new Set<string>();
@@ -111,7 +121,7 @@ export function groupDue<C extends DueContact>(rows: DueReminderRow[], contacts:
     seen.add(key);
     const contact = byId.get(row.owner_id);
     if (!contact || contact.status !== 'active' || contact.deleted_at) continue;
-    if (showFrom(row, lunarDays) > today || row.due_date < addDays(today, -OVERDUE_WINDOW)) continue;
+    if (showFrom(row, lunarDays, lead) > today || row.due_date < addDays(today, -OVERDUE_WINDOW)) continue;
     items.push({ row, contact, phone: contact.phone, validPhone: !!normalizePhone(contact.phone) });
   }
   items.sort((a, b) => a.row.due_date.localeCompare(b.row.due_date) || a.contact.name.localeCompare(b.contact.name));
@@ -216,4 +226,15 @@ export function occasionReminderMessage(
     occasion_date: dayLabel(row.due_date),
     organization_name: orgName,
   });
+}
+
+/** Settings → Lead days as saved (jsonb), cleaned: whole numbers 0–30 only. */
+export function leadDaysFrom(saved: unknown): LeadDays {
+  if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return {};
+  const out: LeadDays = {};
+  for (const [k, v] of Object.entries(saved as Record<string, unknown>)) {
+    const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+    if (/^[a-z_]+$/.test(k) && typeof n === 'number' && Number.isFinite(n)) out[k] = Math.min(30, Math.max(0, Math.round(n)));
+  }
+  return out;
 }

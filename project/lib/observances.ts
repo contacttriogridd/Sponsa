@@ -100,7 +100,7 @@ export interface ObservanceLabel {
  * Pradosham; Ekadashi and Pradosham get வளர்பிறை / தேய்பிறை in front.
  */
 export function observanceLabel(o: Pick<Observance, 'date' | 'override_date' | 'event_key'>, all: Pick<Observance, 'date' | 'override_date' | 'event_key'>[] = []): ObservanceLabel {
-  const meta = OBSERVANCE_META[o.event_key];
+  const meta = observanceMeta(o.event_key);
   let ta = meta.ta;
   let en = meta.en;
   if (o.event_key === 'pradosham') {
@@ -231,4 +231,66 @@ export function parseObservancesCsv(text: string): ParsedObservances {
     rows.push({ date, event_key: key, event_en: en, event_ta: ta, source: 'csv' });
   }
   return { rows, errors, duplicates };
+}
+
+// ---------------------------------------------------------------- Settings → Special day types (migration 00037)
+
+export interface SpecialDayType {
+  key: string;
+  name_en: string;
+  name_ta: string;
+  short_en?: string | null;
+  icon: string;
+  twice_monthly: boolean;
+  active: boolean;
+  builtin?: boolean;
+  sort_order?: number;
+}
+
+const BUILTIN_KEYS = [...OBSERVANCE_KEYS];
+/** Types switched off in Settings: their dates are not shown. */
+export const INACTIVE_OBSERVANCE_KEYS = new Set<string>();
+
+/**
+ * Applies the master list: renamed labels and icons, new types (usable in the
+ * CSV import and on every card), twice-a-month types, and switched-off types.
+ * Built-in rules (Soma / Shani Pradosham, paksha) stay as they are.
+ */
+export function applySpecialDayTypes(list: SpecialDayType[]): void {
+  const meta = OBSERVANCE_META as Record<string, { en: string; ta: string; short: string; icon: string }>;
+  const english = KEY_BY_ENGLISH as Record<string, ObservanceKey>;
+  INACTIVE_OBSERVANCE_KEYS.clear();
+  const sorted = [...list].sort((a, b) => (a.sort_order ?? 100) - (b.sort_order ?? 100));
+  for (const t of sorted) {
+    if (!/^[a-z_]+$/.test(t.key)) continue;
+    meta[t.key] = { en: t.name_en || t.key, ta: t.name_ta || t.name_en || t.key, short: t.short_en || t.name_en || t.key, icon: t.icon || '🙏' };
+    english[(t.name_en || '').trim().replace(/\s+/g, ' ').toLowerCase()] = t.key as ObservanceKey;
+    english[(t.short_en || '').trim().replace(/\s+/g, ' ').toLowerCase()] = t.key as ObservanceKey;
+    if (!t.active) INACTIVE_OBSERVANCE_KEYS.add(t.key);
+    const k = t.key as ObservanceKey;
+    if (!OBSERVANCE_KEYS.includes(k)) OBSERVANCE_KEYS.push(k);
+    if (!BUILTIN_KEYS.includes(k)) {
+      const i = PAKSHA_EVENTS.indexOf(k);
+      if (t.twice_monthly && i < 0) PAKSHA_EVENTS.push(k);
+      if (!t.twice_monthly && i >= 0) PAKSHA_EVENTS.splice(i, 1);
+    }
+  }
+  delete english[''];
+}
+
+/** Label data for any key, also one added later in Settings. */
+export function observanceMeta(key: string): { en: string; ta: string; short: string; icon: string } {
+  return (OBSERVANCE_META as Record<string, { en: string; ta: string; short: string; icon: string }>)[key] ?? { en: key, ta: key, short: key, icon: '🙏' };
+}
+
+/** Key for a new type from its English name: "Thai Poosam" → thai_poosam. */
+export function specialDayKey(nameEn: string): string {
+  return nameEn.trim().toLowerCase().replace(/[^a-z]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40);
+}
+
+/** From 1 November: warn when next year's dates are not loaded (last loaded date before 1 Dec of next year). */
+export function nextYearMissing(today: string, lastDate: string | null): number | null {
+  const y = Number(today.slice(0, 4));
+  if (today.slice(5) < '11-01') return null;
+  return !lastDate || lastDate < `${y + 1}-12-01` ? y + 1 : null;
 }

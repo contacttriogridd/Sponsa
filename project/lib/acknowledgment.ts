@@ -5,7 +5,7 @@
 
 import { categoryOf } from '@/lib/donations';
 import { formatDateLabel } from '@/lib/messaging';
-import { normalizePhone } from '@/lib/phone';
+import { normalizePhone, whatsappNumber } from '@/lib/phone';
 import { purposeValues } from '@/lib/donation-purpose';
 
 export interface AckRecipient {
@@ -81,3 +81,22 @@ export function buildAckMessage(d: AckDonation, sponsorName: string, recordedBy:
 }
 
 export const ACK_STATUS_LABELS: Record<string, string> = { sent: 'Sent', failed: 'Failed', pending: 'Pending' };
+
+/**
+ * More people who get every acknowledgment besides the main recipient
+ * (Settings → Acknowledgment recipients; migration 00037). Valid WhatsApp
+ * numbers only; the main recipient's number is not repeated.
+ */
+export function ackExtraRecipientsFrom(row: Record<string, unknown> | null | undefined): AckRecipient[] {
+  const list = Array.isArray(row?.ack_extra_recipients) ? (row!.ack_extra_recipients as Record<string, unknown>[]) : [];
+  const main = whatsappNumber(ackRecipientFrom(row).whatsapp);
+  const seen = new Set<string>(main ? [main] : []);
+  const out: AckRecipient[] = [];
+  for (const x of list) {
+    const number = whatsappNumber(String(x?.whatsapp ?? ''));
+    if (!number || seen.has(number)) continue;
+    seen.add(number);
+    out.push({ name: String(x?.name ?? '').trim() || `+${number}`, whatsapp: number, email: '' });
+  }
+  return out;
+}

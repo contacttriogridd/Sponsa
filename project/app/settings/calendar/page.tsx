@@ -8,7 +8,8 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/auth-context';
 import { parseObservancesCsv, type CsvRowError } from '@/lib/observances';
-import { countObservances, importObservances } from '@/lib/observances-store';
+import { countObservances, ensureSpecialDayTypes, importObservances } from '@/lib/observances-store';
+import { CalendarCoverageWarning } from '@/components/settings/CalendarCoverageWarning';
 import { formatStarDate } from '@/lib/monthly-sponsors';
 
 interface Summary { file: string; added: number; skipped: number; errors: CsvRowError[]; failed: string | null }
@@ -23,12 +24,13 @@ export default function CalendarSettingsPage() {
   const input = useRef<HTMLInputElement>(null);
 
   const refresh = () => countObservances().then(setStats);
-  useEffect(() => { refresh(); }, []);
+  useEffect(() => { refresh(); ensureSpecialDayTypes(); }, []);
 
   async function onFile(file: File) {
     setSummary(null);
     setBusy('Reading file…');
     // file.text() decodes as UTF-8, so the Tamil names stay intact; the parser strips the BOM.
+    await ensureSpecialDayTypes(); // types added in Settings → Special day types are recognised too
     const parsed = parseObservancesCsv(await file.text());
     if (!parsed.rows.length) {
       setBusy(null);
@@ -51,6 +53,9 @@ export default function CalendarSettingsPage() {
           <h1 className="text-2xl font-semibold">Calendar</h1>
           <p className="text-sm text-muted-foreground mt-1">Monthly observances (Amavasai, Pournami, Ekadashi, Pradosham, Sankatahara Chaturthi, Sashti, Maadha Shivaratri) on the Star Calendar.</p>
         </div>
+
+        <CalendarCoverageWarning />
+        <p className="text-sm"><Link href="/settings/special-days" className="text-primary hover:underline">Special day types</Link> — rename, switch off or add types (e.g. Thai Poosam) before importing their dates.</p>
 
         <Card className="p-5 space-y-2">
           <h2 className="font-semibold">Loaded dates</h2>

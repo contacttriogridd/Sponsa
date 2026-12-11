@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase/client';
-import type { AppUser, UserRole } from '@/lib/types';
+import { normalizeAppUser, type AppUser, type UserRole } from '@/lib/types';
 
 interface AuthContextValue {
   user: User | null;
@@ -35,7 +35,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     if (data) {
-      setAppUser(data as AppUser);
+      setAppUser(normalizeAppUser(data as AppUser));
     } else {
       // Auto-create app_users row if it doesn't exist
       const { data: authData } = await supabase.auth.getUser();
@@ -56,7 +56,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           .maybeSingle();
 
         if (!insertError && inserted) {
-          setAppUser(inserted as AppUser);
+          setAppUser(normalizeAppUser(inserted as AppUser));
         } else if (insertError) {
           // Row was likely created by a concurrent call (e.g. another tab, or
           // the SIGNED_IN listener firing twice) — re-fetch instead of giving
@@ -66,7 +66,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             .select('*')
             .eq('id', uid)
             .maybeSingle();
-          if (retry) setAppUser(retry as AppUser);
+          if (retry) setAppUser(normalizeAppUser(retry as AppUser));
         }
       }
     }

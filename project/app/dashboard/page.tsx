@@ -27,6 +27,7 @@ import { UpcomingPastCards } from '@/components/dashboard/UpcomingPastCards';
 import { loadReminderData, useLiveRefresh, type ReminderData } from '@/lib/today-reminders-store';
 import { MonthlyRequestsCard } from '@/components/dashboard/MonthlyRequestsCard';
 import { DueRemindersPanel } from '@/components/dashboard/DueRemindersPanel';
+import { CalendarCoverageWarning } from '@/components/settings/CalendarCoverageWarning';
 
 const todayLabel = () => new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
 
@@ -42,6 +43,7 @@ export default function DashboardPage() {
   const totalDonations=sumDonations(donations); const monthTotal=sumDonations(receivedInMonth(donations,`${todayIst().slice(0,7)}-01`)); const people=donations.reduce((a,d)=>a+Number(d.people_helped||0),0); const recent=donations.slice(0,5);
   if (loading) return <AppLayout><LoadingSkeleton variant="grid" className="mb-6" /><LoadingSkeleton /></AppLayout>;
   return <AppLayout><div className="space-y-6"><div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3"><div><p className="text-sm text-muted-foreground">{todayLabel()}</p><h1 className="text-2xl lg:text-3xl font-semibold mt-1">Good morning<span className="text-primary">.</span></h1><p className="text-muted-foreground mt-1">Here is what needs your attention today.</p></div><div className="flex gap-2"><RecordDonationButton variant="outline" onSaved={()=>load()} /><Link href="/sponsors/new"><Button><Users className="h-4 w-4 mr-2" />Add Sponsor</Button></Link></div></div>
+  <CalendarCoverageWarning />
   <TodayReminders data={reminders} onChanged={load} />
   <MonthlyRequestsCard />
   <RemindersDueCard />

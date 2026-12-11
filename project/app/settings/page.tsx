@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Save, MessageCircle, Users, FileText, Settings2, CalendarDays } from 'lucide-react';
+import { Save, MessageCircle, Users, FileText, Settings2, CalendarDays, History, Trash2, Sparkles } from 'lucide-react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { PushNotificationsCard } from '@/components/shared/PushNotificationsCard';
 import { DonationContactSettings } from '@/components/settings/DonationContactSettings';
 import { BackupCard } from '@/components/settings/BackupCard';
+import { ReminderSettingsCard } from '@/components/settings/ReminderSettingsCard';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -135,9 +136,12 @@ export default function SettingsPage() {
     { href: '/settings/whatsapp', icon: MessageCircle, label: 'WhatsApp Settings', desc: 'Configure WhatsApp Business API' },
     { href: '/settings/templates', icon: FileText, label: 'Message Templates', desc: 'Thank-you note, birthday, anniversary and sponsorship templates' },
     { href: '/settings/occasion-types', icon: FileText, label: 'Occasion Types', desc: 'Birthday, anniversary, remembrance and other occasion choices' },
+    { href: '/settings/special-days', icon: Sparkles, label: 'Special day types', desc: 'Amavasai, Pournami and other special days: names, icons, on/off, new types' },
     { href: '/settings/calendar', icon: CalendarDays, label: 'Calendar', desc: 'Observance dates on the Star Calendar; import observances CSV' },
     { href: '/settings/numbers', icon: Users, label: 'Numbers to fix', desc: 'Saved phone numbers that are not valid (admin)' },
     { href: '/settings/users', icon: Users, label: 'User Management', desc: 'Add and manage team members' },
+    { href: '/settings/activity', icon: History, label: 'Activity log', desc: 'Who added, changed or deleted what, and when (admin)' },
+    { href: '/settings/recycle-bin', icon: Trash2, label: 'Recycle bin', desc: 'Restore deleted sponsors, family, occasions and donations (admin)' },
   ];
 
   return (
@@ -151,6 +155,7 @@ export default function SettingsPage() {
 
         <PushNotificationsCard />
         {isAdmin && <BackupCard />}
+        <ReminderSettingsCard />
         <DonationContactSettings />
 
         <Card className="p-5 space-y-4">
