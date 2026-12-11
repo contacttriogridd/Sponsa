@@ -9,6 +9,7 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/lib/supabase/client';
 import { formatCurrency, formatDate } from '@/lib/constants';
+import { DonationAnalysisCard } from '@/components/reports/DonationAnalysisCard';
 import { MonthlySponsorsReport } from '@/components/monthly/MonthlySponsorsReport';
 import { CATEGORY_META, categoryOf, sumDonations, totalsByCategory, totalsBySponsor } from '@/lib/donations';
 import { downloadCsv } from '@/lib/export-download';
@@ -214,6 +215,7 @@ export default function ReportsPage() {
           </Card>
         )}
 
+        <DonationAnalysisCard />
         <MonthlySponsorsReport />
 
         <Card className="p-4 flex items-center justify-between gap-3">

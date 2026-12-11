@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Plus, Edit, Save, X, CheckCircle2 } from 'lucide-react';
 import Link from 'next/link';
 import { AppLayout } from '@/components/layout/AppLayout';
@@ -20,7 +20,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { supabase } from '@/lib/supabase/client';
 import { TEMPLATE_TYPES } from '@/lib/constants';
 import { formatOrganizationName } from '@/lib/organization';
-import { ORGANIZATION_SIGN_OFF, renderTemplate } from '@/lib/templates';
+import { ORGANIZATION_SIGN_OFF, SAMPLE_TEMPLATE_VALUES, insertAt, renderTemplate } from '@/lib/templates';
 import { useOrganizationNames } from '@/lib/use-organization-names';
 import type { MessageTemplate } from '@/lib/types';
 
@@ -30,6 +30,14 @@ export default function TemplatesPage() {
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ name: '', type: 'Birthday Wish', subject: '', body: '', is_approved: false, language: '' });
   const [busy, setBusy] = useState(false);
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  // Variable picker: puts the variable where the cursor is.
+  const insertVariable = (v: string) => {
+    const el = bodyRef.current;
+    const r = insertAt(form.body, el?.selectionStart ?? form.body.length, el?.selectionEnd ?? form.body.length, v);
+    setForm((f) => ({ ...f, body: r.value }));
+    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(r.cursor, r.cursor); });
+  };
   const organizationNames = useOrganizationNames();
 
   const load = async () => {
@@ -75,9 +83,9 @@ ${ORGANIZATION_SIGN_OFF}`, is_approved: false, language: '' });
   // Occasion templates sign with VP TRUST and the Tamil name on separate lines.
   const previewOf = (type: string, body: string) => (type.startsWith('Occasion:')
     ? body.replace(/\{\{\s*organization_name\s*\}\}/g, organizationNames.org_name_en).replace(/\{\{\s*organization_name_ta\s*\}\}/g, organizationNames.org_name_ta)
-    : renderTemplate(body, {}, organizationNames));
+    : renderTemplate(body, SAMPLE_TEMPLATE_VALUES, organizationNames));
 
-  const VARIABLES = ['{{sponsor_name}}', '{{person_name}}', '{{occasion}}', '{{organization_name}}', '{{date}}', '{{star_name}}', '{{raasi_name}}', '{{star_date}}', '{{monthly_amount}}', '{{star_tamil}}', '{{star_english}}', '{{star_day_date}}', '{{star_day_weekday}}', '{{days_left}}', '{{organization_name_tamil}}', '{{contact_phone}}', '{{contact_name}}', '{{contact_title_en}}', '{{contact_title_ta}}', '{{relation_en}}', '{{relation_ta}}', '{{event_date}}', '{{donation_line_en}}', '{{donation_line_ta}}', '{{organization_name_ta}}', '{{amount}}', '{{month_name}}', '{{payment_details}}'];
+  const VARIABLES = ['{{sponsor_name}}', '{{person_name}}', '{{occasion}}', '{{organization_name}}', '{{date}}', '{{star_name}}', '{{raasi_name}}', '{{star_date}}', '{{monthly_amount}}', '{{star_tamil}}', '{{star_english}}', '{{star_day_date}}', '{{star_day_weekday}}', '{{days_left}}', '{{organization_name_tamil}}', '{{contact_phone}}', '{{contact_name}}', '{{contact_title_en}}', '{{contact_title_ta}}', '{{relation_en}}', '{{relation_ta}}', '{{event_date}}', '{{donation_line_en}}', '{{donation_line_ta}}', '{{organization_name_ta}}', '{{amount}}', '{{month_name}}', '{{payment_details}}', '{{in_name_of}}', '{{relation}}', '{{reason}}', '{{occasion_date}}'];
 
   return (
     <AppLayout>
@@ -186,11 +194,16 @@ ${ORGANIZATION_SIGN_OFF}`, is_approved: false, language: '' });
                 </div>
                 <div className="space-y-1.5 sm:col-span-2">
                   <Label>Message Body</Label>
-                  <Textarea value={form.body} onChange={(e) => set('body', e.target.value)} rows={8} placeholder="Use {{sponsor_name}}, {{organization_name}}, etc." className="font-mono text-sm" />
+                  <div className="flex flex-wrap gap-1" aria-label="Insert a variable">
+                    {VARIABLES.map((v) => (
+                      <button key={v} type="button" onClick={() => insertVariable(v)} className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] hover:bg-primary/10 hover:text-primary">{v}</button>
+                    ))}
+                  </div>
+                  <Textarea ref={bodyRef} value={form.body} onChange={(e) => set('body', e.target.value)} rows={8} placeholder="Use {{sponsor_name}}, {{organization_name}}, etc." className="font-mono text-sm" />
                 </div>
                 {form.body.trim() && (
                   <div className="space-y-1.5 sm:col-span-2">
-                    <Label>Preview</Label>
+                    <Label>Preview <span className="font-normal text-muted-foreground">(sample: Udhaya Kumar, for Magizh, ₹1,500)</span></Label>
                     <div className="rounded-md border bg-muted/50 p-3 text-sm whitespace-pre-line">{previewOf(form.type, form.body)}</div>
                   </div>
                 )}

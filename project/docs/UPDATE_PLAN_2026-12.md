@@ -31,3 +31,13 @@ B1 (most), B2 (registration order + Name A–Z + date in row), B3 (in_name_of + 
   card shows names (5, then "+N more"), and each name has Pending / Sent / Received status. Regression test:
   `tests/day-sponsors.test.ts`.
 - Phase 2 (Part C: Settings masters, reports, activity log, restore, global search, roles) follows after Phase 1 is live.
+
+## Phase 2 status (11 Dec 2026)
+
+- Migration to run: **00037** (prints before/after counts).
+- Settings: lead days per type, extra acknowledgment recipients, country-code list, Special day types master
+  (rename / icon / on-off / add), 1 November warning, template variable picker with sample preview.
+- Reports: by month / type / sponsor for a period, unpaid monthly sponsors for a month; Excel (all sheets) and CSV.
+- Activity log (database triggers → audit_logs), Recycle bin (deleted rows kept with what was deleted with them;
+  admin restore), global search, Admin / Staff / View only.
+- Not done: a configurable reminder time (the 6:00 AM IST schedule lives in vercel.json; changing it is a code change).

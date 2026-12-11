@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test": "node --import ./tests/register.mjs --test tests/recurrence.test.ts tests/messaging.test.ts tests/occasion.test.ts tests/event-categories.test.ts tests/festival.test.ts tests/thank-you.test.ts tests/observances.test.ts tests/event-wishes.test.ts tests/donations.test.ts tests/phase2.test.ts tests/phone-export.test.ts tests/sponsorship-reminders.test.ts tests/monthly-requests.test.ts tests/international-phone.test.ts tests/donation-purpose.test.ts tests/monthly-reminders.test.ts tests/reminders-due.test.ts tests/day-sponsors.test.ts tests/phase2-settings.test.ts"
+    "test": "node --import ./tests/register.mjs --test tests/recurrence.test.ts tests/messaging.test.ts tests/occasion.test.ts tests/event-categories.test.ts tests/festival.test.ts tests/thank-you.test.ts tests/observances.test.ts tests/event-wishes.test.ts tests/donations.test.ts tests/phase2.test.ts tests/phone-export.test.ts tests/sponsorship-reminders.test.ts tests/monthly-requests.test.ts tests/international-phone.test.ts tests/donation-purpose.test.ts tests/monthly-reminders.test.ts tests/reminders-due.test.ts tests/day-sponsors.test.ts tests/phase2-settings.test.ts tests/reports.test.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.9.0",

@@ -72,3 +72,29 @@ export async function monthlyReportXlsx(r: MonthlyReport): Promise<ArrayBuffer> 
   return (await wb.xlsx.writeBuffer()) as ArrayBuffer;
 }
 
+
+/** Several report tables as one workbook, one sheet each: bold frozen header, ₹ columns, totals row. */
+export async function reportTablesXlsx(title: string, subtitle: string, tables: { name: string; columns: string[]; rows: (string | number | Date | null | undefined)[][]; money: number[]; total?: (string | number | Date | null | undefined)[] }[]): Promise<ArrayBuffer> {
+  const ExcelJS = (await import('exceljs')).default;
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'VP TRUST';
+  wb.created = new Date();
+  for (const t of tables) {
+    // Sheet names: 31 characters, no []:*?/\
+    const ws = wb.addWorksheet(t.name.replace(/[^A-Za-z0-9 ()&,.-]+/g, ' ').slice(0, 31), { views: [{ state: 'frozen', ySplit: 4 }] });
+    ws.addRow([title]).font = { bold: true, size: 14 };
+    ws.addRow([subtitle]).font = { italic: true, color: { argb: 'FF666666' } };
+    ws.addRow([]);
+    const header = ws.addRow(t.columns);
+    header.font = { bold: true };
+    header.eachCell((c) => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEDE9FE' } }; c.border = { bottom: { style: 'thin' } }; });
+    for (const r of t.rows) ws.addRow(r);
+    if (t.total) { const tr = ws.addRow(t.total); tr.font = { bold: true }; }
+    for (const i of t.money) ws.getColumn(i + 1).numFmt = INR_FORMAT;
+    t.columns.forEach((c, i) => {
+      const width = Math.max(c.length, ...t.rows.map((r) => String(r[i] ?? '').length));
+      ws.getColumn(i + 1).width = Math.min(45, Math.max(10, width + 2));
+    });
+  }
+  return wb.xlsx.writeBuffer() as Promise<ArrayBuffer>;
+}
