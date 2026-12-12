@@ -35,6 +35,9 @@ export interface DueReminderRow {
   sent_at?: string | null;
   sent_by_name?: string | null;
   send_count?: number;
+  /** Migration 00038: the occasion's own "remind N days before", and the member's number when "send to member" is on. */
+  lead_days?: number | null;
+  recipient_phone?: string | null;
 }
 
 export const DUE_STATUS_LABELS: Record<DueStatus, string> = { pending: 'Pending', sent: 'Sent', donated: 'Received', skipped: 'Skipped' };
@@ -84,13 +87,14 @@ export const isSpecialDay = (r: Pick<DueReminderRow, 'reason_key' | 'observance_
 export type LeadDays = Record<string, number>;
 
 /** Days before: the type's own setting, else the special-day setting (lunarDays), else a week. 0–30. */
-export function leadDaysFor(r: Pick<DueReminderRow, 'reason_key' | 'observance_id' | 'occasion_id'>, lunarDays = DEFAULT_LUNAR_REMINDER_DAYS, lead: LeadDays = {}): number {
-  const own = lead[r.reason_key];
+export function leadDaysFor(r: Pick<DueReminderRow, 'reason_key' | 'observance_id' | 'occasion_id'> & { lead_days?: number | null }, lunarDays = DEFAULT_LUNAR_REMINDER_DAYS, lead: LeadDays = {}): number {
+  // The occasion's own setting wins over Settings → Reminders.
+  const own = typeof r.lead_days === 'number' ? r.lead_days : lead[r.reason_key];
   const n = typeof own === 'number' && Number.isFinite(own) ? own : isSpecialDay(r) ? lunarDays : WEEK_DAYS;
   return Math.min(30, Math.max(0, Math.round(n)));
 }
 
-export function showFrom(r: Pick<DueReminderRow, 'due_date' | 'reason_key' | 'observance_id' | 'occasion_id'>, lunarDays = DEFAULT_LUNAR_REMINDER_DAYS, lead: LeadDays = {}): string {
+export function showFrom(r: Pick<DueReminderRow, 'due_date' | 'reason_key' | 'observance_id' | 'occasion_id'> & { lead_days?: number | null }, lunarDays = DEFAULT_LUNAR_REMINDER_DAYS, lead: LeadDays = {}): string {
   return addDays(r.due_date, -leadDaysFor(r, lunarDays, lead));
 }
 
@@ -122,7 +126,9 @@ export function groupDue<C extends DueContact>(rows: DueReminderRow[], contacts:
     const contact = byId.get(row.owner_id);
     if (!contact || contact.status !== 'active' || contact.deleted_at) continue;
     if (showFrom(row, lunarDays, lead) > today || row.due_date < addDays(today, -OVERDUE_WINDOW)) continue;
-    items.push({ row, contact, phone: contact.phone, validPhone: !!normalizePhone(contact.phone) });
+    // "Send to member": the member's own number; otherwise the family head's.
+    const phone = row.recipient_phone?.trim() || contact.phone;
+    items.push({ row, contact, phone, validPhone: !!normalizePhone(phone) });
   }
   items.sort((a, b) => a.row.due_date.localeCompare(b.row.due_date) || a.contact.name.localeCompare(b.contact.name));
   return {

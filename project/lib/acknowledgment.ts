@@ -33,7 +33,7 @@ export function ackRecipientFrom(row: Record<string, unknown> | null | undefined
  * beneficiary and no reason reads as before: "from Ravi (Birthday) on …".
  */
 export const ACK_TEMPLATE =
-  'Donation received: ₹{{amount}} from {{sponsor_name}} — for {{in_name_of}} ({{relation}}) · {{reason}} on {{donation_date}} via {{payment_mode}}. Receipt No: {{receipt_no}}. Recorded by {{recorded_by}}.';
+  'Donation received: ₹{{amount}} from {{sponsor_name}} — for {{in_name_of}} ({{relation}}) · {{reason_label}} on {{donation_date}} via {{payment_mode}}. Receipt No: {{receipt_no}}. Recorded by {{recorded_by}}.';
 const ACK_TEMPLATE_PLAIN =
   'Donation received: ₹{{amount}} from {{sponsor_name}} ({{sponsor_category}}) on {{donation_date}} via {{payment_mode}}. Receipt No: {{receipt_no}}. Recorded by {{recorded_by}}.';
 
@@ -69,13 +69,16 @@ export function buildAckMessage(d: AckDonation, sponsorName: string, recordedBy:
   values.in_name_of = purpose.in_name_of;
   values.relation = purpose.relation;
   values.reason = purpose.reason;
+  values.reason_label = purpose.reason_label;
+  values.member_name = purpose.member_name;
+  values.family_head_name = values.sponsor_name;
   values.occasion_date = d.occasion_date ? formatDateLabel(d.occasion_date) : '';
   let template = ACK_TEMPLATE;
-  if (!values.in_name_of && !values.reason) template = ACK_TEMPLATE_PLAIN;
+  if (!values.in_name_of && !values.reason_label) template = ACK_TEMPLATE_PLAIN;
   else {
     if (!values.in_name_of) template = template.replace(' — for {{in_name_of}} ({{relation}})', '');
     else if (!values.relation) template = template.replace(' ({{relation}})', '');
-    if (!values.reason) template = template.replace(' · {{reason}}', ` · ${values.sponsor_category}`);
+    if (!values.reason_label) template = template.replace(' · {{reason_label}}', ` · ${values.sponsor_category}`);
   }
   return template.replace(/\{\{\s*(\w+)\s*\}\}/g, (_m, k: string) => values[k] ?? '');
 }

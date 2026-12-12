@@ -6,6 +6,7 @@
  */
 import { categoryOf, type DonationCategory } from '@/lib/donations';
 import { reasonLabel } from '@/lib/donation-purpose';
+import { reasonIdFor, reasonMeta, relationMeta } from '@/lib/donation-masters';
 import type { Cell } from '@/lib/export';
 
 export interface ReportDonation {
@@ -22,7 +23,17 @@ export interface ReportDonation {
   reason?: string | null;
   reason_detail?: string | null;
   deleted_at?: string | null;
+  /** Migration 00038: who it is for and the reason key. */
+  reason_id?: string | null;
+  beneficiary_type?: string | null;
+  family_member_ids?: string[] | null;
+  beneficiary_member_id?: string | null;
+  beneficiary_relation?: string | null;
+  in_name_of?: string | null;
 }
+
+/** A family member, for the reports: name, relation and whose family. */
+export interface ReportMember { name: string; relation: string; headId: string }
 
 export interface ReportTable {
   name: string;
@@ -67,7 +78,94 @@ export function byMonth(list: ReportDonation[], from: string, to: string): Repor
 
 /** The reason as recorded (Birthday, Amavasai, Monthly Sponsorship, …), else the donation category. */
 export function reasonOf(d: ReportDonation): string {
-  return reasonLabel({ reason: d.reason, reason_detail: d.reason_detail }) || (categoryOf(d as never) as DonationCategory | string);
+  return reasonLabel({ reason: d.reason, reason_detail: d.reason_detail, reason_id: d.reason_id }) || (categoryOf(d as never) as DonationCategory | string);
+}
+
+const headIdOf = (d: ReportDonation) => d.monthly_sponsor_id || d.sponsor_id || '';
+const headNameOf = (d: ReportDonation, names: Map<string, string>) => names.get(headIdOf(d)) || d.sponsor_name || 'Walk-in';
+
+/**
+ * Who each donation is for, one entry per person (a donation for Ravi & Meena
+ * counts for both): key, name, relation and family head. Self → the head.
+ */
+export function beneficiariesOf(d: ReportDonation, names: Map<string, string>, members: Map<string, ReportMember>): { key: string; name: string; relation: string; head: string }[] {
+  const head = headNameOf(d, names);
+  const ids = d.family_member_ids?.length ? d.family_member_ids : d.beneficiary_member_id ? [d.beneficiary_member_id] : [];
+  if (ids.length) {
+    return ids.map((id) => {
+      const m = members.get(id);
+      return { key: id, name: m?.name || d.in_name_of || 'Family member', relation: relationMeta(m?.relation || (ids.length === 1 ? d.beneficiary_relation : '') || 'Other').en, head };
+    });
+  }
+  const name = (d.in_name_of || '').trim();
+  if (d.beneficiary_type === 'whole_family' || name === 'Whole family') return [{ key: `family:${headIdOf(d) || head}`, name: 'Whole family', relation: 'Whole family', head }];
+  if (name && d.beneficiary_relation !== 'Self') return [{ key: `name:${name.toLowerCase()}|${headIdOf(d)}`, name, relation: relationMeta(d.beneficiary_relation || '').en || 'Other name', head }];
+  return [{ key: `self:${headIdOf(d) || head}`, name: head, relation: 'Self', head }];
+}
+
+/** By family member: each person a donation was for (Self = the head), with the relation and family head. */
+export function byMember(list: ReportDonation[], names: Map<string, string>, members: Map<string, ReportMember>): ReportTable {
+  const sums = new Map<string, { name: string; relation: string; head: string; count: number; amount: number }>();
+  for (const d of list) {
+    const people = beneficiariesOf(d, names, members);
+    // The amount is shared between the people it was for, so the total still adds up.
+    const share = amt(d) / people.length;
+    for (const p of people) {
+      const s = sums.get(p.key) || { name: p.name, relation: p.relation, head: p.head, count: 0, amount: 0 };
+      s.count++; s.amount += share;
+      sums.set(p.key, s);
+    }
+  }
+  const rows = Array.from(sums.values()).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name))
+    .map((s) => [s.name, s.relation, s.head, s.count, Math.round(s.amount)]);
+  return { name: 'By member', columns: ['For', 'Relation', 'Family head', 'Donations', 'Amount'], rows, money: [4], total: ['Total', '', '', list.length, list.reduce((a, d) => a + amt(d), 0)] };
+}
+
+/** By relation: Self, Daughter, Father, Whole family, … (amount shared as in byMember). */
+export function byRelation(list: ReportDonation[], names: Map<string, string>, members: Map<string, ReportMember>): ReportTable {
+  const sums = new Map<string, { count: number; amount: number }>();
+  for (const d of list) {
+    const people = beneficiariesOf(d, names, members);
+    const share = amt(d) / people.length;
+    for (const rel of Array.from(new Set(people.map((p) => p.relation)))) {
+      const n = people.filter((p) => p.relation === rel).length;
+      const s = sums.get(rel) || { count: 0, amount: 0 };
+      s.count++; s.amount += share * n;
+      sums.set(rel, s);
+    }
+  }
+  const rows = Array.from(sums.entries()).sort((a, b) => b[1].amount - a[1].amount || a[0].localeCompare(b[0])).map(([k, s]) => [k, s.count, Math.round(s.amount)]);
+  return { name: 'By relation', columns: ['Relation', 'Donations', 'Amount'], rows, money: [2], total: ['Total', list.length, list.reduce((a, d) => a + amt(d), 0)] };
+}
+
+/** By Donation Reason (master), without notes: Birthday, Death Anniversary / Memorial, … */
+export function byReasonMaster(list: ReportDonation[]): ReportTable {
+  const sums = new Map<string, { count: number; amount: number }>();
+  for (const d of list) {
+    const r = reasonMeta(reasonIdFor(d));
+    const k = r ? `${r.icon} ${r.name_en}` : 'Other';
+    const s = sums.get(k) || { count: 0, amount: 0 };
+    s.count++; s.amount += amt(d);
+    sums.set(k, s);
+  }
+  const rows = Array.from(sums.entries()).sort((a, b) => b[1].amount - a[1].amount || a[0].localeCompare(b[0])).map(([k, s]) => [k, s.count, s.amount]);
+  return { name: 'By reason', columns: ['Reason', 'Donations', 'Amount'], rows, money: [2], total: ['Total', list.length, list.reduce((a, d) => a + amt(d), 0)] };
+}
+
+export interface ReportFilter { head?: string; relation?: string; reason?: string; member?: string }
+
+/** Only donations matching the chosen family head / relation / reason / member (empty = all). */
+export function filterReport<D extends ReportDonation>(list: D[], f: ReportFilter, names: Map<string, string>, members: Map<string, ReportMember>): D[] {
+  return list.filter((d) => {
+    if (f.head && headIdOf(d) !== f.head) return false;
+    if (f.reason && reasonIdFor(d) !== f.reason) return false;
+    if (f.relation || f.member) {
+      const people = beneficiariesOf(d, names, members);
+      if (f.relation && !people.some((p) => p.relation === f.relation)) return false;
+      if (f.member && !people.some((p) => p.key === f.member)) return false;
+    }
+    return true;
+  });
 }
 
 export function byReason(list: ReportDonation[]): ReportTable {

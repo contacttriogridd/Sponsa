@@ -13,14 +13,14 @@ test('reasons offered', () => {
 });
 
 test('"<Sponsor> — for <In the name of> (<Relation>) · <Reason>"', () => {
-  assert.equal(donorWithPurpose('Udhaya Kumar', { in_name_of: 'Magizh', beneficiary_relation: 'Daughter', reason: 'Birthday' }), 'Udhaya Kumar — for Magizh (Daughter) · Birthday');
-  assert.equal(donorWithPurpose('Ravi', { in_name_of: 'Amma', reason: 'Memorial / Death Anniversary' }), 'Ravi — for Amma · Memorial / Death Anniversary');
+  assert.equal(donorWithPurpose('Udhaya Kumar', { in_name_of: 'Magizh', beneficiary_relation: 'Daughter', reason: 'Birthday' }), "Udhaya Kumar — for Magizh (Daughter) · Daughter's Birthday");
+  assert.equal(donorWithPurpose('Ravi', { in_name_of: 'Amma', reason: 'Memorial / Death Anniversary' }), 'Ravi — for Amma · Death Anniversary / Memorial');
   assert.equal(donorWithPurpose('Ravi', { in_name_of: 'Amma' }), 'Ravi — for Amma');
   assert.equal(donorWithPurpose('Ravi', { reason: 'Pournami', beneficiary_relation: 'Self' }), 'Ravi · Pournami');
   assert.equal(donorWithPurpose('Ravi', {}), 'Ravi');
   assert.equal(reasonLabel({ reason: 'Other', reason_detail: 'House warming' }), 'House warming');
   assert.equal(reasonLabel({ reason: 'Birthday', reason_detail: '60th' }), 'Birthday – 60th');
-  assert.deepEqual(purposeValues({ in_name_of: ' Appa ', reason: 'Amavasai' }), { in_name_of: 'Appa', relation: '', reason: 'Amavasai' });
+  assert.deepEqual(purposeValues({ in_name_of: ' Appa ', reason: 'Amavasai' }), { in_name_of: 'Appa', member_name: 'Appa', relation: '', reason: 'Amavasai', reason_label: 'Amavasai', reason_label_ta: 'அமாவாசை' });
 });
 
 test('quick picks: family and occasion names, no duplicates, not the sponsor', () => {
@@ -29,9 +29,9 @@ test('quick picks: family and occasion names, no duplicates, not the sponsor', (
 
 test('acknowledgment to Udhaya Sir carries in_name_of and reason', () => {
   const d = { amount: 2500, donation_date: '2026-12-08', payment_method: 'UPI', receipt_number: 'VPT-2026-00099', sponsor_category: 'Memorial (Thithi)', in_name_of: 'Amma', reason: 'Memorial / Death Anniversary' };
-  assert.equal(buildAckMessage(d, 'Ravi', 'Priya'), 'Donation received: ₹2,500 from Ravi — for Amma · Memorial / Death Anniversary on 8 Dec 2026 via UPI. Receipt No: VPT-2026-00099. Recorded by Priya.');
+  assert.equal(buildAckMessage(d, 'Ravi', 'Priya'), 'Donation received: ₹2,500 from Ravi — for Amma · Death Anniversary / Memorial on 8 Dec 2026 via UPI. Receipt No: VPT-2026-00099. Recorded by Priya.');
   const m = { amount: 1000, donation_date: '2026-12-10', payment_method: 'Cash', receipt_number: 'VPT-2026-00100', sponsor_category: 'Birthday', in_name_of: 'Magizh', beneficiary_relation: 'Daughter', reason: 'Birthday' };
-  assert.equal(buildAckMessage(m, 'Udhaya Kumar', 'Priya'), 'Donation received: ₹1,000 from Udhaya Kumar — for Magizh (Daughter) · Birthday on 10 Dec 2026 via Cash. Receipt No: VPT-2026-00100. Recorded by Priya.');
+  assert.equal(buildAckMessage(m, 'Udhaya Kumar', 'Priya'), "Donation received: ₹1,000 from Udhaya Kumar — for Magizh (Daughter) · Daughter's Birthday on 10 Dec 2026 via Cash. Receipt No: VPT-2026-00100. Recorded by Priya.");
   // Reason only (Self): "from Ravi · Amavasai".
   assert.ok(buildAckMessage({ amount: 500, donation_date: '2026-12-10', reason: 'Amavasai', beneficiary_relation: 'Self' }, 'Ravi', '').includes('from Ravi · Amavasai on'));
   // Old donations (no name, no reason) read exactly as before.

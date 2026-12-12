@@ -45,6 +45,7 @@ export const SAMPLE_TEMPLATE_VALUES: Record<string, string> = {
   amount: '₹1,500', monthly_amount: '₹1,000', month_name: 'December 2026', days_left: '3',
   star_name: 'Rohini', star_tamil: 'ரோகிணி', star_english: 'Rohini', raasi_name: 'Rishabam', star_date: '14 Dec 2026', star_day_date: '14 Dec 2026', star_day_weekday: 'Monday',
   donation_date: '10 Dec 2026', payment_mode: 'UPI', receipt_no: 'VP-0042', recorded_by: 'Staff',
+  family_head_name: 'Udhaya Kumar', member_name: 'Magizh', reason_label: "Daughter's Birthday", reason_message: '',
 };
 
 /** Puts `text` at the cursor (or replaces the selection); returns the new value and where the cursor goes. */

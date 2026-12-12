@@ -9,6 +9,7 @@ import { BOTH_DIVIDER } from '@/lib/thank-you';
 import { eventOrganizationName } from '@/lib/event-wishes';
 import { OBSERVANCE_META, type ObservanceKey } from '@/lib/observances';
 import { REASON_META, reasonForOccasionType } from '@/lib/donation-purpose';
+import { reasonForOccasion } from '@/lib/donation-masters';
 import { occasionReminderMessage, type DueContact, type DueReminderRow } from '@/lib/reminders-due';
 import type { DonationCategory } from '@/lib/donations';
 import type { DonationPreset } from '@/components/shared/RecordDonationDialog';
@@ -54,6 +55,18 @@ function reasonFor(row: DueReminderRow): string {
   return 'Other';
 }
 
+/** The Donation Reason (migration 00038) a reminder is for. */
+export function reasonIdForReminder(row: Pick<DueReminderRow, 'reason_key' | 'reason_label' | 'occasion_id'>): string {
+  if (row.reason_key === 'fixed_day') return 'monthly_sponsorship';
+  if (row.reason_key === 'amavasai' || row.reason_key === 'pournami') return row.reason_key;
+  if (row.occasion_id || row.reason_key === 'birthday') {
+    const k = reasonForOccasion(row.reason_key === 'birthday' ? 'birthday' : row.reason_label || row.reason_key);
+    return k === 'other' ? reasonForOccasion(row.reason_key) === 'other' ? 'general_donation' : reasonForOccasion(row.reason_key) : k;
+  }
+  const special = `${row.reason_key} ${row.reason_label || ''}`.toLowerCase();
+  return /vallalar|poosam|jayanthi|jothi/.test(special) ? 'vallalar_special_day' : 'general_donation';
+}
+
 /** Record Donation from a reminder: sponsor, beneficiary, reason and date filled in; the reminder becomes "Received". */
 export function donationPresetFor(row: DueReminderRow, contact: Contact): DonationPreset {
   const forOther = !!row.beneficiary_name && row.beneficiary_name.trim().toLowerCase() !== contact.name.trim().toLowerCase() && row.beneficiary_relation !== 'Self';
@@ -69,6 +82,8 @@ export function donationPresetFor(row: DueReminderRow, contact: Contact): Donati
     beneficiaryMemberId: forOther ? row.beneficiary_member_id || null : null,
     beneficiaryRelation: forOther ? row.beneficiary_relation || undefined : 'Self',
     reason: reasonFor(row),
+    reasonId: reasonIdForReminder(row),
+    familyMemberIds: forOther && row.beneficiary_member_id ? [row.beneficiary_member_id] : undefined,
     reminderId: row.id,
   };
 }

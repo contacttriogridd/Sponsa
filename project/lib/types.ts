@@ -231,6 +231,11 @@ export interface Donation {
   received?: boolean;
   received_date?: string | null;
   reminder_id?: string | null;
+  /** Who it is for and why (migration 00038): self / family_member / whole_family / other_name, the members, the Donation Reason key. */
+  beneficiary_type?: 'self' | 'family_member' | 'whole_family' | 'other_name' | null;
+  family_member_ids?: string[] | null;
+  other_beneficiary_name?: string | null;
+  reason_id?: string | null;
   donation_date: string;
   type: string | null;
   amount: number;

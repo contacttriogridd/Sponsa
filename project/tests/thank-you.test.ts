@@ -29,8 +29,8 @@ test('donation date reads like 13 Nov 2026', () => {
 
 test('English note fills every placeholder', () => {
   const text = fillKnown(THANK_YOU_TEMPLATE_EN, thankYouData(sathish, money, names, 'en'));
-  assert.ok(text.startsWith('🙏 Vanakkam Sathish,\n\nOn behalf of VP TRUST,'));
-  assert.ok(text.includes('donation of ₹5,000 received on 13 Nov 2026.'));
+  assert.ok(text.startsWith('🙏 Vanakkam Sathish,\n\nWe have received your generous donation of ₹5,000 towards General Donation of Sathish on 13 Nov 2026. On behalf of VP TRUST,'));
+  assert.ok(text.includes("May Vallalar's blessings be with your family."));
   assert.ok(text.endsWith('With heartfelt gratitude,\nVP TRUST'));
   assert.deepEqual(unfilledPlaceholders(text), []);
   assert.equal(thanksBlockReason(text, money), null);
@@ -88,7 +88,7 @@ test('Both: Tamil first, the divider, then English, each with its own organizati
   assert.ok(ta.includes('9 Nov 2026 அன்று நீங்கள் கருணையுடன் வழங்கிய ₹1,100 நன்கொடைக்கு வள்ளலார் பசியாற்றும் அறக்கட்டளை சார்பாக எங்களின் மனமார்ந்த'));
   assert.ok(ta.endsWith('நன்றியுடன்,\nவள்ளலார் பசியாற்றும் அறக்கட்டளை'));
   assert.ok(en.startsWith('🙏 Vanakkam Nataraj,'));
-  assert.ok(en.includes('donation of ₹1,100 received on 9 Nov 2026.'));
+  assert.ok(en.includes('donation of ₹1,100 towards') && en.includes('on 9 Nov 2026.'));
   assert.ok(en.endsWith('With heartfelt gratitude,\nVP TRUST'));
   assert.deepEqual(unfilledPlaceholders(text), []);
   assert.equal(thanksBlockReason(text, food), null);

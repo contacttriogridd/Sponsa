@@ -1,5 +1,6 @@
 import { formatCurrency, normalizeDonationType } from '@/lib/constants';
-import { REASON_META, reasonLabel, type DonationReason, type PurposeFields } from '@/lib/donation-purpose';
+import { REASON_META, reasonLabel, reasonLabelTa, type DonationReason, type PurposeFields } from '@/lib/donation-purpose';
+import { reasonIdFor, reasonMeta } from '@/lib/donation-masters';
 import { buildSmsLink, normalizePhone } from '@/lib/phone';
 import type { OrganizationNames } from '@/lib/organization';
 import type { Donation, Sponsor } from '@/lib/types';
@@ -27,9 +28,9 @@ export const THANKS_LANGUAGE_OPTIONS: { value: ThanksLanguageChoice; label: stri
 export const BOTH_DIVIDER = '━━━━━━━━━━━━━━';
 
 /** Built-in English thank-you note; the database copy (organization_settings.thank_you_template_en) wins. */
-export const THANK_YOU_TEMPLATE_EN = `🙏 Vanakkam {{sponsor_name}},
+export const THANK_YOU_TEMPLATE_EN = `🙏 Vanakkam {{family_head_name}},
 
-On behalf of {{organization_name}}, we sincerely thank you for your generous donation of {{amount}} received on {{donation_date}}.
+We have received your generous donation of {{amount}} towards {{reason_label}} of {{member_name}} on {{donation_date}}. On behalf of {{organization_name}}, we sincerely thank you. May Vallalar's blessings be with your family.
 
 Your kindness helps us continue our service of feeding the hungry, in the path shown by Vallalar. Every rupee you give reaches someone in need.
 
@@ -39,7 +40,7 @@ With heartfelt gratitude,
 /** Built-in Tamil thank-you note; the database copy (organization_settings.thank_you_template_ta) wins. */
 export const THANK_YOU_TEMPLATE_TA = `🙏  மக்கள் சேவையே மகேசன் சேவை மதிப்பிற்குரிய {{sponsor_name}} அவர்களுக்கு வணக்கம் 
 
-{{donation_date}} அன்று நீங்கள் கருணையுடன் வழங்கிய {{amount}} நன்கொடைக்கு {{organization_name}} சார்பாக எங்களின் மனமார்ந்த வாழ்த்துக்களையும் நன்றிகளையும் தெரிவித்துக் கொள்கிறோம்.
+{{member_name}} அவர்களின் {{reason_label}} முன்னிட்டு {{donation_date}} அன்று நீங்கள் கருணையுடன் வழங்கிய {{amount}} நன்கொடைக்கு {{organization_name}} சார்பாக எங்களின் மனமார்ந்த வாழ்த்துக்களையும் நன்றிகளையும் தெரிவித்துக் கொள்கிறோம். வள்ளலாரின் அருள் உங்கள் குடும்பத்திற்கு என்றும் துணை நிற்கட்டும்.
 
 வள்ளலார் காட்டிய வழியில் பசித்தவர்களுக்கு உணவளிக்கும் எங்கள் சேவையைத் தொடர உங்களின் மேலான உதவி பெரிதும் ஊக்கமளிக்கிறது. 
 
@@ -49,7 +50,7 @@ export const THANK_YOU_TEMPLATE_TA = `🙏  மக்கள் சேவைய�
 export const THANK_YOU_DEFAULTS: Record<ThankYouLanguage, string> = { en: THANK_YOU_TEMPLATE_EN, ta: THANK_YOU_TEMPLATE_TA };
 
 /** Placeholders offered in the template editor. */
-export const THANK_YOU_PLACEHOLDERS = ['{{sponsor_name}}', '{{amount}}', '{{donation_date}}', '{{organization_name}}', '{{in_name_of}}', '{{relation}}', '{{reason}}', '{{occasion_date}}'] as const;
+export const THANK_YOU_PLACEHOLDERS = ['{{sponsor_name}}', '{{amount}}', '{{donation_date}}', '{{organization_name}}', '{{in_name_of}}', '{{relation}}', '{{reason}}', '{{occasion_date}}', '{{family_head_name}}', '{{member_name}}', '{{reason_label}}', '{{reason_message}}'] as const;
 
 export const DEFAULT_DONATION_PURPOSE_TA = 'ஆதரவற்ற முதியவர்களுக்கான அன்னதான உணவு';
 export const THANK_YOU_EMAIL_SUBJECT = 'Thank you for your donation - VP TRUST';
@@ -122,7 +123,7 @@ export function thankYouData(
   language: ThankYouLanguage,
 ): Record<string, string> {
   const name = sponsor.preferred_name?.trim() || sponsor.full_name?.trim() || '';
-  return {
+  const data: Record<string, string> = {
     sponsor_name: name,
     donor_name: name,
     amount: formatThanksAmount(donation.amount),
@@ -137,7 +138,23 @@ export function thankYouData(
     relation: donation.beneficiary_relation && donation.beneficiary_relation !== 'Self' ? donation.beneficiary_relation : '',
     reason: reasonText(donation, language),
     occasion_date: formatDonationDate((donation as { occasion_date?: string | null }).occasion_date || donation.donation_date),
+    // Migration 00038: family head, who it is for, and the smart label ("Daughter's Birthday" / "மகள் பிறந்தநாள்").
+    family_head_name: name,
+    member_name: donation.in_name_of?.trim() || name,
+    reason_label: reasonLabelText(donation, language),
   };
+  // {{reason_message}}: the reason's own line from Settings → Donation Reasons, filled in.
+  const reason = reasonMeta(reasonIdFor(donation));
+  const line = (language === 'ta' ? reason?.template_ta : reason?.template_en)?.trim();
+  data.reason_message = line ? fillTemplate(line, data) : '';
+  return data;
+}
+
+/** {{reason_label}}: "Daughter's Birthday" / "மகள் பிறந்தநாள்"; General Donation when none. */
+function reasonLabelText(d: PurposeFields, language: ThankYouLanguage): string {
+  const label = language === 'ta' ? reasonLabelTa(d) : reasonLabel(d);
+  if (label) return label;
+  return language === 'ta' ? REASON_META['General Donation'].ta : 'General Donation';
 }
 
 /** {{reason}}: the Tamil name for a listed reason in Tamil notes, else the label as saved. */

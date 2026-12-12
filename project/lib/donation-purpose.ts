@@ -5,6 +5,8 @@
  * same text: "Udhaya Kumar — for Magizh (Daughter) · Birthday".
  */
 
+import { dayMonth, reasonIdFor, reasonMeta, smartReasonLabel } from '@/lib/donation-masters';
+
 export const DONATION_REASONS = [
   'Birthday',
   'Wedding Anniversary',
@@ -35,6 +37,11 @@ export interface PurposeFields {
   beneficiary_relation?: string | null;
   reason?: string | null;
   reason_detail?: string | null;
+  /** Migration 00038: the Donation Reason master key and who it is for. */
+  reason_id?: string | null;
+  beneficiary_type?: string | null;
+  occasion_date?: string | null;
+  amount?: number | string | null;
 }
 
 /** "In the name of" relations offered in the donation form. */
@@ -86,9 +93,25 @@ export function reasonForCategory(category: string | null | undefined): Donation
 export function reasonLabel(d: PurposeFields): string {
   const reason = (d.reason || '').trim();
   const detail = (d.reason_detail || '').trim();
+  const key = d.reason_id || (reason ? reasonIdFor({ reason }) : null);
+  if (key && key !== 'other' && reasonMeta(key)) {
+    // Smart label for one family member: "Daughter's Birthday".
+    const rel = (d.beneficiary_relation || '').trim();
+    const label = smartReasonLabel(key, rel && rel !== 'Self' ? [rel] : []).en;
+    return detail ? `${label} – ${detail}` : label;
+  }
+  if (key === 'other') return detail || reason || 'Other';
   if (!reason) return detail;
   if (!detail) return reason;
-  return reason === 'Other' ? detail : `${reason} – ${detail}`;
+  return `${reason} – ${detail}`;
+}
+
+/** Tamil label of the reason: "மகள் பிறந்தநாள்". */
+export function reasonLabelTa(d: PurposeFields): string {
+  const key = d.reason_id || (d.reason ? reasonIdFor({ reason: d.reason }) : null);
+  if (!key || !reasonMeta(key) || key === 'other') return (d.reason_detail || '').trim();
+  const rel = (d.beneficiary_relation || '').trim();
+  return smartReasonLabel(key, rel && rel !== 'Self' ? [rel] : []).ta;
 }
 
 /** "Magizh (Daughter)", "Magizh", "Self" or ''. */
@@ -112,9 +135,19 @@ export function donorWithPurpose(sponsorName: string, d: PurposeFields): string 
 }
 
 /** Values for the {{in_name_of}} and {{reason}} template variables. */
-export function purposeValues(d: PurposeFields): { in_name_of: string; relation: string; reason: string } {
+export function purposeValues(d: PurposeFields): { in_name_of: string; member_name: string; relation: string; reason: string; reason_label: string; reason_label_ta: string } {
   const rel = (d.beneficiary_relation || '').trim();
-  return { in_name_of: (d.in_name_of || '').trim(), relation: rel === 'Self' ? '' : rel, reason: reasonLabel(d) };
+  const key = d.reason_id || (d.reason ? reasonIdFor({ reason: d.reason }) : null);
+  const plain = key && key !== 'other' ? reasonMeta(key)?.name_en || reasonLabel(d) : reasonLabel(d);
+  const name = (d.in_name_of || '').trim();
+  return { in_name_of: name, member_name: name, relation: rel === 'Self' ? '' : rel, reason: plain, reason_label: reasonLabel(d), reason_label_ta: reasonLabelTa(d) };
+}
+
+/** "Udhaya Kumar — for Magizh (Daughter) · Daughter's Birthday · 14 Mar · ₹1,000" (date and amount when known). */
+export function donationSummary(headName: string, d: PurposeFields): string {
+  const date = d.occasion_date ? ` · ${dayMonth(d.occasion_date)}` : '';
+  const amt = Number(d.amount) ? ` · ₹${Number(d.amount).toLocaleString('en-IN')}` : '';
+  return `${headName}${purposeSuffix(d)}${date}${amt}`;
 }
 
 /** Quick-pick names for "In the name of": saved family members and occasion people, de-duplicated, sponsor excluded. */
