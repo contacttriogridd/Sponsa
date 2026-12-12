@@ -35,7 +35,7 @@ export function SponsorPicker({ options, value, onChange, placeholder }: {
           const q = search.trim().toLowerCase();
           return itemValue.toLowerCase().includes(q) || itemValue.replace(/\D/g, '').includes(q.replace(/\D/g, '') || '\u0000') ? 1 : 0;
         }}>
-          <CommandInput placeholder="Search by name or phone…" />
+          <CommandInput placeholder="Search by name, phone or sponsor ID…" />
           <CommandList>
             <CommandEmpty>No sponsor found.</CommandEmpty>
             <CommandGroup>

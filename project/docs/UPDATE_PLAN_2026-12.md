@@ -41,3 +41,21 @@ B1 (most), B2 (registration order + Name A–Z + date in row), B3 (in_name_of + 
 - Activity log (database triggers → audit_logs), Recycle bin (deleted rows kept with what was deleted with them;
   admin restore), global search, Admin / Staff / View only.
 - Not done: a configurable reminder time (the 6:00 AM IST schedule lives in vercel.json; changing it is a code change).
+
+## Family-member donations (12 Dec 2026)
+
+- Migration to run: **00038** (prints before/after counts and `donations_unchanged`, which must be `true`).
+- Masters: `relations` (25 rows: the 23 listed + Spouse / Grandchild already in use) and `donation_reasons` (18),
+  edited in Settings → Relations / Donation Reasons. Off = hidden for new entries; old records keep their label.
+- Donations: `beneficiary_type`, `family_member_ids`, `other_beneficiary_name`, `reason_id`. The reason note stays in
+  `reason_detail`, the linked occasion in `occasion_id`, the linked reminder in `reminder_id`. `in_name_of` /
+  `beneficiary_relation` are still written so every list, search and message keeps working.
+- Record Donation: family head (left) and "Family Members of <Head>" (right; collapsible on phones), Self / members
+  (multi-select) / Whole family / Other name, + Add family member, reason picker with chips, smart label
+  ("Daughter's Birthday · மகள் பிறந்தநாள்"), Suggested from a saved occasion within ± N days (Settings).
+- Member cards (sponsor Family tab, monthly sponsor drawer): Donations (n) and Record donation.
+- Reminders: occasions have Remind on/off and Send to member; per-occasion lead days; monthly family members'
+  birthdays get yearly reminders; a donation for the member's occasion marks that year's reminder Received.
+- Reports: By reason / family head / member / relation, filters (head, member, relation, reason), Excel + CSV.
+- Templates: `{{family_head_name}}`, `{{member_name}}`, `{{reason_label}}`, `{{reason_message}}`; default EN/TA
+  thank-you notes updated (saved custom templates are not changed).

@@ -22,6 +22,7 @@ import { occasionDateLine, occasionHeadline, occasionRelation } from '@/lib/occa
 import { occasionContact, occasionTitle } from '@/lib/occasion-details';
 import { SponsorForm } from '@/components/shared/SponsorForm';
 import { FamilyMemberForm } from '@/components/shared/FamilyMemberForm';
+import { MemberDonations } from '@/components/shared/MemberDonations';
 import { OccasionForm } from '@/components/shared/OccasionForm';
 import { DonationForm } from '@/components/shared/DonationForm';
 import { sumDonations } from '@/lib/donations';
@@ -351,6 +352,15 @@ export default function SponsorDetailPage() {
                       </Button>
                     </div>
                   </div>
+                  <MemberDonations
+                    memberId={m.id}
+                    memberName={m.full_name}
+                    headId={sponsor.id}
+                    headName={sponsor.preferred_name?.trim() || sponsor.full_name}
+                    headType="regular"
+                    donations={donations}
+                    onSaved={() => load()}
+                  />
                 </Card>
               ))
             )}

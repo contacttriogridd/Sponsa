@@ -13,10 +13,12 @@ import { DatePicker } from '@/components/shared/DatePicker';
 import { AstroCombobox } from '@/components/monthly/AstroCombobox';
 import { supabase } from '@/lib/supabase/client';
 import { RAASIS, STARS, astroLabel, isValidCombination, padamNote, starsInRaasi } from '@/lib/natchathiram';
-import { FAMILY_RELATIONSHIPS, relationshipLabel } from '@/lib/festival';
+import { relationshipLabel } from '@/lib/festival';
+import { RelationSelect } from '@/components/shared/FamilyMembersPanel';
 import { formatDateShort } from '@/lib/constants';
 import { notifyDrawerDataChanged } from '@/lib/drawer-store';
-import type { MonthlyFamilyMember } from '@/lib/types';
+import type { Donation, MonthlyFamilyMember } from '@/lib/types';
+import { MemberDonations } from '@/components/shared/MemberDonations';
 import { PhoneInput, phoneForSave } from '@/components/shared/PhoneInput';
 
 const EMPTY = { name: '', relationship: '', relationship_other: '', star: null as number | null, raasi: null as number | null, dob: '', phone: '', address: '', notes: '' };
@@ -33,15 +35,15 @@ export function familyMemberRow(m: Omit<FamilyMemberDraft, 'localId'>) {
 }
 
 type Props =
-  | { monthlySponsorId: string; drafts?: never; onDraftsChange?: never }
-  | { monthlySponsorId?: never; drafts: FamilyMemberDraft[]; onDraftsChange: (drafts: FamilyMemberDraft[]) => void };
+  | { monthlySponsorId: string; drafts?: never; onDraftsChange?: never; headName?: string }
+  | { monthlySponsorId?: never; drafts: FamilyMemberDraft[]; onDraftsChange: (drafts: FamilyMemberDraft[]) => void; headName?: never };
 
 /**
  * "Family Members / குடும்ப உறுப்பினர்கள்" for a monthly sponsor. With a
  * sponsor ID, changes save straight away; in the Add form (drafts), they are
  * kept until the sponsor is saved.
  */
-export function FamilyMembersSection({ monthlySponsorId, drafts, onDraftsChange }: Props) {
+export function FamilyMembersSection({ monthlySponsorId, drafts, onDraftsChange, headName }: Props) {
   const draftMode = !monthlySponsorId;
   const [saved, setSaved] = useState<MonthlyFamilyMember[] | null>(null);
   const members: (MonthlyFamilyMember | FamilyMemberDraft)[] | null = draftMode ? drafts! : saved;
@@ -53,11 +55,21 @@ export function FamilyMembersSection({ monthlySponsorId, drafts, onDraftsChange 
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  // With the head's name: each member's donations and "Record donation".
+  const [donations, setDonations] = useState<Donation[]>([]);
+  const loadDonations = useCallback(async () => {
+    if (!monthlySponsorId || !headName) return;
+    const { data } = await supabase.from('donations').select('*').eq('monthly_sponsor_id', monthlySponsorId).order('donation_date', { ascending: false });
+    setDonations((data || []) as Donation[]);
+  }, [monthlySponsorId, headName]);
+  useEffect(() => { loadDonations(); }, [loadDonations]);
+
   const load = useCallback(async () => {
     if (!monthlySponsorId) return;
     const { data, error: err } = await supabase.from('monthly_family_members').select('*').eq('monthly_sponsor_id', monthlySponsorId).order('created_at');
     if (err) { setNotReady(true); setSaved([]); return; }
-    setSaved((data || []) as MonthlyFamilyMember[]);
+    // Soft-deleted / switched-off members (migration 00038) are not shown.
+    setSaved(((data || []) as (MonthlyFamilyMember & { active?: boolean; deleted_at?: string | null })[]).filter((m) => m.active !== false && !m.deleted_at));
   }, [monthlySponsorId]);
   useEffect(() => { load(); }, [load]);
 
@@ -98,7 +110,7 @@ export function FamilyMembersSection({ monthlySponsorId, drafts, onDraftsChange 
       ? await supabase.from('monthly_family_members').insert({ ...payload, monthly_sponsor_id: monthlySponsorId })
       : await supabase.from('monthly_family_members').update(payload).eq('id', (editing as MonthlyFamilyMember).id);
     setBusy(false);
-    if (err) { setError('Unable to save. Please try again.'); return; }
+    if (err) { setError(err.code === '23514' ? 'This relation needs database migration 00038. Pick another relation, or run the migration.' : 'Unable to save. Please try again.'); return; }
     setEditing(null);
     load();
     notifyDrawerDataChanged();
@@ -128,7 +140,7 @@ export function FamilyMembersSection({ monthlySponsorId, drafts, onDraftsChange 
       </div>
       {notReady && <p className="text-sm text-muted-foreground">Family members need database migration 00019.</p>}
       {members?.map((m) => (
-        <div key={keyOf(m)} className="rounded-xl border border-border p-3 flex items-start gap-3 text-sm">
+        <div key={keyOf(m)} className="rounded-xl border border-border p-3 flex flex-wrap items-start gap-3 text-sm">
           <div className="flex-1 min-w-0">
             <div className="font-medium">{m.name} <span className="text-muted-foreground font-normal">· {relationshipLabel(m)}</span></div>
             <div className="text-xs text-muted-foreground mt-0.5">
@@ -137,6 +149,11 @@ export function FamilyMembersSection({ monthlySponsorId, drafts, onDraftsChange 
           </div>
           <Button variant="ghost" size="icon" aria-label={`Edit ${m.name}`} onClick={() => open(m)}><Edit className="h-4 w-4" /></Button>
           <Button variant="ghost" size="icon" className="text-destructive" aria-label={`Delete ${m.name}`} onClick={() => setDeleting(m)}><Trash2 className="h-4 w-4" /></Button>
+          {headName && monthlySponsorId && 'id' in m && (
+            <div className="basis-full">
+              <MemberDonations memberId={m.id} memberName={m.name} headId={monthlySponsorId} headName={headName} headType="monthly" donations={donations} onSaved={() => loadDonations()} />
+            </div>
+          )}
         </div>
       ))}
       {members?.length === 0 && !notReady && (
@@ -156,10 +173,8 @@ export function FamilyMembersSection({ monthlySponsorId, drafts, onDraftsChange 
             </div>
             <div className="space-y-1.5">
               <Label>Relationship *</Label>
-              <Select value={form.relationship || undefined} onValueChange={(v) => set('relationship', v)}>
-                <SelectTrigger><SelectValue placeholder="Select" /></SelectTrigger>
-                <SelectContent>{FAMILY_RELATIONSHIPS.map((r) => <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>)}</SelectContent>
-              </Select>
+              {/* Settings → Relations; "Other" still lets you type one. */}
+              <RelationSelect value={form.relationship} onChange={(v) => set('relationship', v)} />
             </div>
             {form.relationship === 'Other' && (
               <div className="space-y-1.5">

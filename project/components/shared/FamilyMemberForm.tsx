@@ -10,7 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { supabase } from '@/lib/supabase/client';
 import type { FamilyMember } from '@/lib/types';
-import { RELATIONSHIPS } from '@/lib/constants';
+import { RelationSelect } from '@/components/shared/FamilyMembersPanel';
 import { PhoneInput, phoneForSave } from '@/components/shared/PhoneInput';
 
 interface FamilyMemberFormProps {
@@ -56,7 +56,7 @@ export function FamilyMemberForm({ sponsorId, member, onSaved, onCancel }: Famil
       const { data, error: err } = await supabase
         .from('family_members').update(payload).eq('id', member!.id).select().single();
       setBusy(false);
-      if (err) { setError('Unable to save. Please try again.'); return; }
+      if (err) { setError(err.code === '23514' ? 'This relation needs database migration 00038. Pick another relation, or run the migration.' : 'Unable to save. Please try again.'); return; }
       // Update auto-generated birthday occasion if DOB changed
       if (form.dob && form.dob !== member!.dob) {
         await supabase.from('special_occasions')
@@ -68,7 +68,7 @@ export function FamilyMemberForm({ sponsorId, member, onSaved, onCancel }: Famil
       const { data, error: err } = await supabase
         .from('family_members').insert(payload).select().single();
       setBusy(false);
-      if (err) { setError('Unable to save. Please try again.'); return; }
+      if (err) { setError(err.code === '23514' ? 'This relation needs database migration 00038. Pick another relation, or run the migration.' : 'Unable to save. Please try again.'); return; }
       const newMember = data as FamilyMember;
       // Auto-create birthday occasion from DOB
       if (form.dob) {
@@ -98,12 +98,7 @@ export function FamilyMemberForm({ sponsorId, member, onSaved, onCancel }: Famil
         </div>
         <div className="space-y-1.5">
           <Label>Relationship</Label>
-          <Select value={form.relationship} onValueChange={(v) => set('relationship', v)}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              {RELATIONSHIPS.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}
-            </SelectContent>
-          </Select>
+          <RelationSelect value={form.relationship} onChange={(v) => set('relationship', v)} />
         </div>
         <div className="space-y-1.5">
           <Label>Date of Birth</Label>

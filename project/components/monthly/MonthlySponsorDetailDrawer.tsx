@@ -209,7 +209,7 @@ export function MonthlySponsorDetailDrawer({ monthlyId }: { monthlyId: string })
                 </Section>
               )}
 
-              <FamilyMembersSection monthlySponsorId={sponsor.id} />
+              <FamilyMembersSection monthlySponsorId={sponsor.id} headName={sponsor.name} />
 
               <Section title="Star days">
                 {starDays === null ? <div className="h-24 rounded-xl bg-muted animate-pulse" /> : next ? (

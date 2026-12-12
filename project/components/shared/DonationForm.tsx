@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Save, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DatePicker } from './DatePicker';
@@ -15,8 +15,14 @@ import { CATEGORY_META, DONATION_CATEGORIES, PAYMENT_MODES, categoryOf, type Don
 import { notifyDrawerDataChanged } from '@/lib/drawer-store';
 import { autoAcknowledge } from '@/components/shared/AcknowledgmentButton';
 import { useAuth } from '@/lib/auth-context';
-import { DONATION_REASONS, REASON_META, donorWithPurpose, reasonForCategory } from '@/lib/donation-purpose';
-import { BeneficiaryPicker } from '@/components/shared/BeneficiaryPicker';
+import { donorWithPurpose } from '@/lib/donation-purpose';
+import {
+  beneficiaryFields, categoryForReason, dayMonth, mostUsedReasons, reasonIdFor, reasonMeta, smartReasonLabel, suggestReason,
+  type BeneficiaryType, type ReasonRow,
+} from '@/lib/donation-masters';
+import { useDonationMasters } from '@/lib/donation-masters-store';
+import { FamilyMembersPanel, useFamilyData, type BeneficiaryChoice } from '@/components/shared/FamilyMembersPanel';
+import { ReasonPicker } from '@/components/shared/ReasonPicker';
 import { Switch } from '@/components/ui/switch';
 
 // food_quantity / food_description columns hold the item details for every donation type.
@@ -57,6 +63,11 @@ interface DonationFormProps {
   beneficiaryRelation?: string;
   reason?: string;
   reminderId?: string;
+  /** Migration 00038: members it is for and the Donation Reason key (e.g. from a member's profile or a reminder). */
+  familyMemberIds?: string[];
+  reasonId?: string;
+  /** Family head search (Record Donation): shown in the left column, the members panel on the right. */
+  headSlot?: ReactNode;
   donation?: Donation;
   onSaved: (donation: Donation) => void;
   onCancel: () => void;
@@ -65,10 +76,20 @@ interface DonationFormProps {
 export function DonationForm({
   sponsorId, sponsorType = 'regular', sponsorName, sponsorshipRequestId, occasionId, occasionName,
   defaultCategory, occasionDate, donation, onSaved, onCancel,
-  inNameOf, beneficiaryMemberId, beneficiaryRelation, reason: presetReason, reminderId,
+  inNameOf, beneficiaryMemberId, beneficiaryRelation, reason: presetReason, reminderId, familyMemberIds, reasonId, headSlot,
 }: DonationFormProps) {
   const { appUser } = useAuth();
   const isEdit = !!donation;
+  const today = new Date().toISOString().split('T')[0];
+  const masters = useDonationMasters();
+  const family = useFamilyData(sponsorId, sponsorType, sponsorName || 'Sponsor');
+  const [choice, setChoice] = useState<BeneficiaryChoice>(() => initialChoice(donation, { inNameOf, beneficiaryMemberId, beneficiaryRelation, familyMemberIds }));
+  const presetKey = reasonId || (presetReason ? reasonIdFor({ reason: presetReason }) : '');
+  const [reasonKey, setReasonKey] = useState(donation ? reasonIdFor(donation) : presetKey || (sponsorType === 'monthly' ? 'monthly_sponsorship' : defaultCategory ? reasonIdFor({ sponsor_category: defaultCategory }) : ''));
+  const [suggested, setSuggested] = useState(false);
+  const [linkedOccasionId, setLinkedOccasionId] = useState<string | null>(donation?.occasion_id ?? occasionId ?? null);
+  const [categoryTouched, setCategoryTouched] = useState(isEdit || !!defaultCategory);
+  const [recent, setRecent] = useState<{ reason_id?: string | null }[]>([]);
 
   const [form, setForm] = useState({
     donation_date: donation?.donation_date || new Date().toISOString().split('T')[0],
@@ -86,27 +107,57 @@ export function DonationForm({
     occasion_name: donation?.occasion_name || occasionName || '',
     status: donation?.status || 'completed',
     sponsor_category: (donation ? categoryOf(donation) : defaultCategory || (sponsorType === 'monthly' ? 'Monthly' : 'General')) as DonationCategory,
-    occasion_date: donation?.occasion_date || occasionDate || '',
+    occasion_date: donation?.occasion_date || occasionDate || (donation ? '' : today),
     walkin_name: donation?.sponsor_type === 'walkin' ? donation.sponsor_name || '' : '',
-    in_name_of: donation?.in_name_of || inNameOf || '',
-    beneficiary_member_id: (donation ? donation.beneficiary_member_id : beneficiaryMemberId) || null as string | null,
-    beneficiary_relation: donation?.beneficiary_relation || beneficiaryRelation || '',
-    reason: donation?.reason || presetReason || (donation ? '' : reasonForCategory(defaultCategory || (sponsorType === 'monthly' ? 'Monthly' : 'General'))),
     reason_detail: donation?.reason_detail || '',
     received: donation ? donation.received !== false : true,
     received_date: donation?.received_date || donation?.donation_date || new Date().toISOString().split('T')[0],
   });
-  const [reasonTouched, setReasonTouched] = useState(!!donation?.reason || !!presetReason);
+  const [reasonTouched, setReasonTouched] = useState(isEdit || !!presetKey || !!reminderId);
 
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const set = (key: string, value: string | boolean | null) => setForm((f) => ({
-    ...f,
-    [key]: value,
-    // The reason follows the category until it is picked by hand.
-    ...(key === 'sponsor_category' && !reasonTouched ? { reason: reasonForCategory(value as string) } : {}),
-  }));
+  const set = (key: string, value: string | boolean | null) => setForm((f) => ({ ...f, [key]: value }));
+
+  // Quick-pick chips: the reasons used most in recent donations.
+  useEffect(() => {
+    supabase.from('donations').select('reason_id').order('created_at', { ascending: false }).limit(300)
+      .then(({ data, error: e }) => { if (!e && data) setRecent(data as { reason_id: string | null }[]); });
+  }, []);
+  const chips: ReasonRow[] = useMemo(() => mostUsedReasons(recent, 6), [recent, masters.version]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const selectedMembers = family.members.filter((m) => choice.type === 'family_member' && choice.memberIds.includes(m.id));
+  const selectedRelations = choice.type === 'family_member' ? selectedMembers.map((m) => m.relation)
+    : choice.type === 'other_name' ? [choice.otherRelation] : [];
+
+  // Suggestion: a saved occasion of the chosen people within ±N days pre-selects the reason and date.
+  const suggestion = useMemo(() => {
+    if (isEdit || reminderId) return null;
+    const ids = choice.type === 'self' ? ['self'] : choice.type === 'family_member' ? choice.memberIds
+      : choice.type === 'whole_family' ? ['self', ...family.members.map((m) => m.id)] : [];
+    return suggestReason(family.occasions, family.today, ids, masters.windowDays);
+  }, [isEdit, reminderId, choice, family.occasions, family.members, family.today, masters.windowDays]);
+  useEffect(() => {
+    if (reasonTouched) return;
+    if (suggestion) {
+      setReasonKey(suggestion.reasonKey);
+      setSuggested(true);
+      setLinkedOccasionId(suggestion.occasionId || occasionId || null);
+      setForm((f) => ({ ...f, occasion_date: suggestion.date }));
+    } else if (suggested) {
+      setSuggested(false);
+      setLinkedOccasionId(occasionId || null);
+    }
+  }, [suggestion, reasonTouched]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The category follows the reason until it is picked by hand.
+  useEffect(() => {
+    if (!categoryTouched && reasonKey) setForm((f) => ({ ...f, sponsor_category: sponsorType === 'monthly' && reasonKey === 'monthly_sponsorship' ? 'Monthly' : categoryForReason(reasonKey) }));
+  }, [reasonKey, categoryTouched, sponsorType]);
+
+  function pickReason(key: string) { setReasonTouched(true); setSuggested(false); setReasonKey(key); }
+  const purpose = { ...beneficiaryFields(choice.type, selectedMembers, choice.otherName, choice.otherRelation), reason_id: reasonKey, reason_detail: form.reason_detail };
   const isFood = form.type === 'Food';
   const isMoney = form.type === 'Money';
 
@@ -115,7 +166,11 @@ export function DonationForm({
     if (form.amount && isNaN(Number(form.amount))) { setError('Enter a valid value.'); return; }
     const walkin = sponsorType === 'walkin';
     if (walkin && !form.walkin_name.trim()) { setError("Enter the donor's name (or \"Anonymous\")."); return; }
-    if (form.reason === 'Other' && !form.reason_detail.trim()) { setError('Reason is "Other": please say what the occasion is.'); return; }
+    if (!walkin && !sponsorId) { setError('Choose the family head first.'); return; }
+    if (choice.type === 'family_member' && !selectedMembers.length) { setError('Tick at least one family member (or Self).'); return; }
+    if (choice.type === 'other_name' && !choice.otherName.trim()) { setError('Enter the name the donation is for.'); return; }
+    if (!reasonKey) { setError('Choose the reason for the donation.'); return; }
+    if (reasonMeta(reasonKey)?.needs_note && !form.reason_detail.trim()) { setError('Reason is "Other": please say what the reason is.'); return; }
     setBusy(true); setError('');
 
     const monthly = sponsorType === 'monthly';
@@ -127,15 +182,15 @@ export function DonationForm({
       sponsor_category: form.sponsor_category,
       occasion_date: form.occasion_date || null,
       sponsorship_request_id: sponsorshipRequestId || null,
-      occasion_id: occasionId || null,
+      occasion_id: linkedOccasionId || null,
       occasion_name: form.occasion_name || null,
-      in_name_of: form.in_name_of.trim() || null,
-      beneficiary_member_id: form.in_name_of.trim() ? form.beneficiary_member_id : null,
-      beneficiary_relation: form.beneficiary_relation.trim() || null,
+      // Who it is for: in_name_of / beneficiary_relation keep every list and message working.
+      ...(walkin ? {} : beneficiaryFields(choice.type, selectedMembers, choice.otherName, choice.otherRelation)),
+      reason_id: reasonKey || null,
       received: form.received,
       received_date: form.received ? form.received_date || form.donation_date : null,
       ...(reminderId ? { reminder_id: reminderId } : {}),
-      reason: form.reason || null,
+      reason: reasonMeta(reasonKey)?.name_en || null,
       reason_detail: form.reason_detail.trim() || null,
       donation_date: form.donation_date,
       type: form.type || null,
@@ -161,6 +216,11 @@ export function DonationForm({
       ? supabase.from('donations').update(row).eq('id', donation!.id).select().single()
       : supabase.from('donations').insert(row).select().single());
     const { data, error: err } = await save(editRow);
+    if ((err?.code === 'PGRST204' || err?.code === '23503') && /(beneficiary_type|family_member_ids|other_beneficiary_name|reason_id|donation_reasons)/.test(err.message)) {
+      setBusy(false);
+      setError('Family members and reasons need database migration 00038. Run it in the Supabase SQL Editor, then try again.');
+      return;
+    }
     if (err?.code === 'PGRST204' && /'(beneficiary_member_id|beneficiary_relation|received|received_date|reminder_id)'/.test(err.message)) {
       setBusy(false);
       setError('The family member and received fields need database migration 00035. Run it in the Supabase SQL Editor, then try again.');
@@ -223,11 +283,52 @@ export function DonationForm({
           <Input id="walkin-name" value={form.walkin_name} onChange={(e) => set('walkin_name', e.target.value)} placeholder='Name, or "Anonymous"' />
         </div>
       )}
-      {sponsorName && sponsorType !== 'walkin' && (
-        <div className="p-3 rounded-lg bg-muted text-sm">
-          <span className="text-muted-foreground">Sponsor: </span>
-          <span className="font-medium">{donorWithPurpose(sponsorName, form)}</span>
-          {form.occasion_name && <><span className="text-muted-foreground"> · Occasion: </span><span className="font-medium">{form.occasion_name}</span></>}
+      {sponsorType !== 'walkin' && (
+        <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
+          <div className="space-y-3 min-w-0">
+            {headSlot}
+            {sponsorName && (
+              <div className="p-3 rounded-lg bg-muted text-sm break-words">
+                <span className="text-muted-foreground">Family head: </span>
+                <span className="font-medium">{donorWithPurpose(sponsorName, purpose)}</span>
+                {form.occasion_date && <span className="text-muted-foreground"> · {dayMonth(form.occasion_date)}</span>}
+                {Number(form.amount) > 0 && <span className="text-muted-foreground"> · {formatCurrency(Number(form.amount))}</span>}
+                {form.occasion_name && <><span className="text-muted-foreground"> · Occasion: </span><span className="font-medium">{form.occasion_name}</span></>}
+              </div>
+            )}
+            {sponsorId && (
+              <ReasonPicker
+                value={reasonKey}
+                note={form.reason_detail}
+                onChange={pickReason}
+                onNote={(v) => set('reason_detail', v)}
+                relations={selectedRelations}
+                chips={chips}
+                suggested={suggested}
+                suggestionText={suggested && suggestion ? `From ${suggestion.name}'s saved ${smartReasonLabel(suggestion.reasonKey).en.toLowerCase()} on ${dayMonth(suggestion.date)}. Change it if this donation is for something else.` : undefined}
+              />
+            )}
+          </div>
+          <div className="min-w-0">
+            {sponsorId ? (
+              <FamilyMembersPanel
+                sponsorId={sponsorId}
+                sponsorType={sponsorType === 'monthly' ? 'monthly' : 'regular'}
+                headName={sponsorName || 'Sponsor'}
+                members={family.members}
+                occasions={family.occasions}
+                today={family.today}
+                loading={family.loading}
+                value={choice}
+                onChange={setChoice}
+                onMemberAdded={(m) => { family.reload(); setChoice((c) => ({ ...c, type: 'family_member', memberIds: [...(c.type === 'family_member' ? c.memberIds : []), m.id] })); }}
+              />
+            ) : (
+              <div className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground text-center">
+                Choose the family head to see their family members.
+              </div>
+            )}
+          </div>
         </div>
       )}
       <div className="grid sm:grid-cols-2 gap-4">
@@ -249,42 +350,18 @@ export function DonationForm({
         </div>
         <div className="space-y-1.5 sm:col-span-2">
           <Label>Category <span className="text-destructive">*</span></Label>
-          <Select value={form.sponsor_category} onValueChange={(v) => set('sponsor_category', v)}>
+          <Select value={form.sponsor_category} onValueChange={(v) => { setCategoryTouched(true); set('sponsor_category', v); }}>
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               {DONATION_CATEGORIES.map((c) => <SelectItem key={c} value={c}>{CATEGORY_META[c].icon} {c} · {CATEGORY_META[c].ta}</SelectItem>)}
             </SelectContent>
           </Select>
         </div>
-        {sponsorType !== 'walkin' && sponsorId && (
-          <div className="sm:col-span-2">
-            <BeneficiaryPicker
-              sponsorId={sponsorId}
-              sponsorType={sponsorType === 'monthly' ? 'monthly' : 'regular'}
-              sponsorName={sponsorName || 'Sponsor'}
-              value={{ in_name_of: form.in_name_of, beneficiary_member_id: form.beneficiary_member_id, beneficiary_relation: form.beneficiary_relation }}
-              onChange={(v) => setForm((f) => ({ ...f, ...v }))}
-              onUseOccasion={(c) => { setReasonTouched(true); setForm((f) => ({ ...f, reason: c.reason, occasion_date: c.date })); }}
-              hideSuggestion={!!reminderId || isEdit}
-            />
+        {sponsorType === 'walkin' && (
+          <div className="space-y-1.5 sm:col-span-2">
+            <ReasonPicker value={reasonKey} note={form.reason_detail} onChange={pickReason} onNote={(v) => set('reason_detail', v)} relations={[]} chips={chips} />
           </div>
         )}
-        <div className="space-y-1.5">
-          <Label>Reason / Occasion</Label>
-          <Select value={form.reason || 'none'} onValueChange={(v) => { setReasonTouched(true); set('reason', v === 'none' ? '' : v); }}>
-            <SelectTrigger aria-label="Reason / Occasion"><SelectValue placeholder="Select reason" /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">— Not set —</SelectItem>
-              {DONATION_REASONS.map((r) => <SelectItem key={r} value={r}>{REASON_META[r].icon} {r} · {REASON_META[r].ta}</SelectItem>)}
-            </SelectContent>
-          </Select>
-          <Input
-            value={form.reason_detail}
-            onChange={(e) => set('reason_detail', e.target.value)}
-            placeholder={form.reason === 'Other' ? 'What is the occasion? *' : 'Details (optional), e.g. 60th birthday'}
-            aria-label="Reason details"
-          />
-        </div>
         <div className="space-y-1.5 sm:col-span-2 rounded-lg border border-border p-3">
           <div className="flex items-center justify-between gap-3">
             <Label htmlFor="received">Amount received · தொகை பெறப்பட்டது</Label>
@@ -310,7 +387,7 @@ export function DonationForm({
           <Input type="number" value={form.amount} onChange={(e) => set('amount', e.target.value)} placeholder={isMoney ? '15000' : 'Optional'} />
         </div>
         <div className="space-y-1.5">
-          <Label>Sponsored day (occasion date)</Label>
+          <Label>Occasion date · நாள்</Label>
           <DatePicker value={form.occasion_date} onChange={(v) => set('occasion_date', v)} />
         </div>
         <div className="space-y-1.5">
@@ -374,4 +451,18 @@ export function DonationForm({
       </div>
     </div>
   );
+}
+
+/** Who an existing donation (or a preset) is for, as the members panel shows it. */
+function initialChoice(
+  d: Donation | undefined,
+  p: { inNameOf?: string; beneficiaryMemberId?: string | null; beneficiaryRelation?: string; familyMemberIds?: string[] },
+): BeneficiaryChoice {
+  const ids = d ? (d.family_member_ids?.length ? d.family_member_ids : d.beneficiary_member_id ? [d.beneficiary_member_id] : [])
+    : p.familyMemberIds?.length ? p.familyMemberIds : p.beneficiaryMemberId ? [p.beneficiaryMemberId] : [];
+  const name = (d ? d.other_beneficiary_name || d.in_name_of : p.inNameOf)?.trim() || '';
+  const relation = (d ? d.beneficiary_relation : p.beneficiaryRelation) || '';
+  let type: BeneficiaryType = (d?.beneficiary_type as BeneficiaryType) || (ids.length ? 'family_member' : name ? (name === 'Whole family' ? 'whole_family' : 'other_name') : 'self');
+  if (type === 'family_member' && !ids.length) type = 'self';
+  return { type, memberIds: ids, otherName: type === 'other_name' ? name : '', otherRelation: type === 'other_name' && relation !== 'Self' ? relation : '' };
 }

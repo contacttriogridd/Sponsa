@@ -32,6 +32,9 @@ export interface DonationPreset {
   beneficiaryRelation?: string;
   reason?: string;
   reminderId?: string;
+  /** Migration 00038: the members it is for and the Donation Reason key. */
+  familyMemberIds?: string[];
+  reasonId?: string;
 }
 
 interface Props {
@@ -75,7 +78,6 @@ export function RecordDonationDialog({ open, onOpenChange, preset, onSaved }: Pr
 
   const options = kind === 'monthly' ? monthly : regular;
   const chosen = locked ? { id: preset!.sponsorId!, name: preset!.sponsorName || '', phone: null } : options.find((o) => o.id === sponsorId);
-  const ready = kind === 'walkin' || !!chosen;
 
   async function saved(donation: Donation) {
     onOpenChange(false);
@@ -107,11 +109,10 @@ export function RecordDonationDialog({ open, onOpenChange, preset, onSaved }: Pr
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto overflow-x-hidden">
           <DialogHeader><DialogTitle>Record Donation</DialogTitle></DialogHeader>
           <div className="space-y-3">
             {!locked && (
-              <>
                 <div className="space-y-1.5">
                   <label className="text-sm font-medium">Donor</label>
                   <div className="flex flex-wrap gap-1">
@@ -122,17 +123,16 @@ export function RecordDonationDialog({ open, onOpenChange, preset, onSaved }: Pr
                     ))}
                   </div>
                 </div>
-                {kind !== 'walkin' && (
-                  <div className="space-y-1.5">
-                    <label className="text-sm font-medium">Select Sponsor</label>
-                    <SponsorPicker options={options} value={sponsorId} onChange={setSponsorId} placeholder={kind === 'monthly' ? 'Choose a monthly sponsor...' : 'Choose a sponsor...'} />
-                  </div>
-                )}
-              </>
             )}
-            {ready && (
+            {(
               <DonationForm
-                key={`${kind}-${chosen?.id || 'walkin'}`}
+                key={`${kind}-${chosen?.id || 'none'}`}
+                headSlot={!locked && kind !== 'walkin' ? (
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium">Family head · குடும்பத் தலைவர் <span className="text-destructive">*</span></label>
+                    <SponsorPicker options={options} value={sponsorId} onChange={setSponsorId} placeholder="Search by name, phone or sponsor ID…" />
+                  </div>
+                ) : undefined}
                 sponsorId={chosen?.id || ''}
                 sponsorType={kind}
                 sponsorName={chosen?.name}
@@ -146,6 +146,8 @@ export function RecordDonationDialog({ open, onOpenChange, preset, onSaved }: Pr
                 beneficiaryRelation={preset?.beneficiaryRelation}
                 reason={preset?.reason}
                 reminderId={preset?.reminderId}
+                familyMemberIds={preset?.familyMemberIds}
+                reasonId={preset?.reasonId}
                 onSaved={saved}
                 onCancel={() => onOpenChange(false)}
               />

@@ -11,17 +11,25 @@ import { supabase } from '@/lib/supabase/client';
 import { useAuth } from '@/lib/auth-context';
 import { formatCurrency } from '@/lib/constants';
 import { todayIst } from '@/lib/monthly-sponsors';
-import { byMonth, byReason, bySponsor, monthTitle, receivedBetween, tableCsvRows, unpaidMonthly, type ReportDonation, type ReportTable, type UnpaidSponsor } from '@/lib/reports';
+import {
+  byMember, byMonth, byReasonMaster, byRelation, bySponsor, filterReport, monthTitle, receivedBetween, tableCsvRows, unpaidMonthly,
+  type ReportDonation, type ReportFilter, type ReportMember, type ReportTable, type UnpaidSponsor,
+} from '@/lib/reports';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { relationshipLabel } from '@/lib/festival';
+import { useDonationMasters } from '@/lib/donation-masters-store';
 import { downloadCsv, saveBlob } from '@/lib/export-download';
 import { reportTablesXlsx } from '@/lib/export-xlsx';
 import { buildWhatsAppUrl } from '@/lib/whatsapp';
 import { openMonthlySponsorDrawer } from '@/lib/drawer-store';
 import { cn } from '@/lib/utils';
 
-type Tab = 'month' | 'type' | 'sponsor' | 'unpaid';
+type Tab = 'month' | 'reason' | 'sponsor' | 'member' | 'relation' | 'unpaid';
 const TABS: { key: Tab; label: string }[] = [
-  { key: 'month', label: 'By month' }, { key: 'type', label: 'By type' }, { key: 'sponsor', label: 'By sponsor' }, { key: 'unpaid', label: 'Unpaid monthly' },
+  { key: 'month', label: 'By month' }, { key: 'reason', label: 'By reason' }, { key: 'sponsor', label: 'By family head' },
+  { key: 'member', label: 'By member' }, { key: 'relation', label: 'By relation' }, { key: 'unpaid', label: 'Unpaid monthly' },
 ];
+const ALL = 'all';
 
 const lastDay = (ym: string) => { const [y, m] = ym.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); };
 const cellText = (v: unknown, money: boolean) => (money && typeof v === 'number' ? formatCurrency(v) : String(v ?? ''));
@@ -37,14 +45,23 @@ export function DonationAnalysisCard() {
   const [donations, setDonations] = useState<ReportDonation[] | null>(null);
   const [monthly, setMonthly] = useState<UnpaidSponsor[]>([]);
   const [names, setNames] = useState<Map<string, string>>(new Map());
+  const [members, setMembers] = useState<Map<string, ReportMember>>(new Map());
+  const [filter, setFilter] = useState<ReportFilter>({});
+  const { all: reasons, relations } = useDonationMasters();
 
   useEffect(() => {
     (async () => {
-      const [d, m, s] = await Promise.all([
+      const [d, m, s, fm, mfm] = await Promise.all([
         supabase.from('donations').select('*'),
         supabase.from('monthly_sponsors').select('id, name, phone, monthly_amount, payment_day, start_date, status, deleted_at'),
         supabase.from('sponsors').select('id, full_name, preferred_name'),
+        supabase.from('family_members').select('id, full_name, relationship, sponsor_id'),
+        supabase.from('monthly_family_members').select('id, name, relationship, relationship_other, monthly_sponsor_id'),
       ]);
+      setMembers(new Map([
+        ...((fm.data || []) as { id: string; full_name: string; relationship: string; sponsor_id: string }[]).map((x) => [x.id, { name: x.full_name, relation: x.relationship, headId: x.sponsor_id }] as [string, ReportMember]),
+        ...((mfm.data || []) as { id: string; name: string; relationship: string; relationship_other: string | null; monthly_sponsor_id: string }[]).map((x) => [x.id, { name: x.name, relation: relationshipLabel(x), headId: x.monthly_sponsor_id }] as [string, ReportMember]),
+      ]));
       setDonations((d.data || []) as ReportDonation[]);
       setMonthly((m.data || []) as UnpaidSponsor[]);
       setNames(new Map([
@@ -55,20 +72,34 @@ export function DonationAnalysisCard() {
   }, []);
 
   const period = useMemo(() => (from <= to ? { from: `${from}-01`, to: lastDay(to) } : { from: `${to}-01`, to: lastDay(from) }), [from, to]);
-  const received = useMemo(() => receivedBetween(donations || [], period.from, period.to), [donations, period]);
+  const inPeriod = useMemo(() => receivedBetween(donations || [], period.from, period.to), [donations, period]);
+  const received = useMemo(() => filterReport(inPeriod, filter, names, members), [inPeriod, filter, names, members]);
+  // Family heads and members who have donations in the period, for the filters.
+  const headOptions = useMemo(() => {
+    const ids = Array.from(new Set(inPeriod.map((d) => d.monthly_sponsor_id || d.sponsor_id).filter(Boolean) as string[]));
+    return ids.map((id) => ({ id, name: names.get(id) || 'Sponsor' })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [inPeriod, names]);
+  const memberOptions = useMemo(() => Array.from(members.entries())
+    .filter(([, m]) => !filter.head || m.headId === filter.head)
+    .map(([id, m]) => ({ id, label: `${m.name} (${m.relation}) · ${names.get(m.headId) || ''}` }))
+    .sort((a, b) => a.label.localeCompare(b.label)), [members, names, filter.head]);
   const tables = useMemo(() => ({
     month: byMonth(received, period.from.slice(0, 7), period.to.slice(0, 7)),
-    type: byReason(received),
+    reason: byReasonMaster(received),
     sponsor: bySponsor(received, names),
+    member: byMember(received, names, members),
+    relation: byRelation(received, names, members),
     unpaid: unpaidMonthly(monthly, donations || [], month),
-  }), [received, period, names, monthly, donations, month]);
+  }), [received, period, names, members, monthly, donations, month]);
+  const filtered = !!(filter.head || filter.relation || filter.reason || filter.member);
+  const setF = (k: keyof ReportFilter, v: string) => setFilter((f) => ({ ...f, [k]: v === ALL ? undefined : v, ...(k === 'head' ? { member: undefined } : {}) }));
   const current: ReportTable = tables[tab];
   const periodLabel = `${monthTitle(period.from.slice(0, 7))} – ${monthTitle(period.to.slice(0, 7))}`;
   const subtitle = tab === 'unpaid' ? monthTitle(month) : periodLabel;
 
   async function excel() {
     try {
-      const buf = await reportTablesXlsx('VP TRUST — Donation report', `${periodLabel} · unpaid: ${monthTitle(month)} · received donations only`, [tables.month, tables.type, tables.sponsor, tables.unpaid]);
+      const buf = await reportTablesXlsx('VP TRUST — Donation report', `${periodLabel} · unpaid: ${monthTitle(month)} · received donations only${filtered ? ' · filtered' : ''}`, [tables.month, tables.reason, tables.sponsor, tables.member, tables.relation, tables.unpaid]);
       saveBlob(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `VP-Trust-Report-${period.from.slice(0, 7)}-to-${period.to.slice(0, 7)}.xlsx`);
     } catch { toast.error('Could not make the Excel file.'); }
   }
@@ -104,9 +135,33 @@ export function DonationAnalysisCard() {
           <Input id="unpaid-month" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-3 max-w-sm">
-          <div className="space-y-1.5"><Label htmlFor="rep-from">From</Label><Input id="rep-from" type="month" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} /></div>
-          <div className="space-y-1.5"><Label htmlFor="rep-to">To</Label><Input id="rep-to" type="month" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} /></div>
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-3 max-w-sm">
+            <div className="space-y-1.5"><Label htmlFor="rep-from">From</Label><Input id="rep-from" type="month" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} /></div>
+            <div className="space-y-1.5"><Label htmlFor="rep-to">To</Label><Input id="rep-to" type="month" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} /></div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            <Select value={filter.head || ALL} onValueChange={(v) => setF('head', v)}>
+              <SelectTrigger aria-label="Family head"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value={ALL}>All family heads</SelectItem>{headOptions.map((h) => <SelectItem key={h.id} value={h.id}>{h.name}</SelectItem>)}</SelectContent>
+            </Select>
+            <Select value={filter.member || ALL} onValueChange={(v) => setF('member', v)}>
+              <SelectTrigger aria-label="Family member"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value={ALL}>All members</SelectItem>{memberOptions.map((m) => <SelectItem key={m.id} value={m.id}>{m.label}</SelectItem>)}</SelectContent>
+            </Select>
+            <Select value={filter.relation || ALL} onValueChange={(v) => setF('relation', v)}>
+              <SelectTrigger aria-label="Relation"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>All relations</SelectItem>
+                {['Self', 'Whole family', ...relations.filter((r) => r.key !== 'self').map((r) => r.name_en), 'Other name'].map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={filter.reason || ALL} onValueChange={(v) => setF('reason', v)}>
+              <SelectTrigger aria-label="Reason"><SelectValue /></SelectTrigger>
+              <SelectContent><SelectItem value={ALL}>All reasons</SelectItem>{reasons.map((r) => <SelectItem key={r.key} value={r.key}>{r.icon} {r.name_en}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          {filtered && <Button variant="ghost" size="sm" className="px-2" onClick={() => setFilter({})}>Clear filters</Button>}
         </div>
       )}
 

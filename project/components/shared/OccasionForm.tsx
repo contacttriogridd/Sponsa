@@ -26,6 +26,10 @@ interface OccasionFormProps {
 export function OccasionForm({ sponsorId, occasion, defaultPersonName, sponsorPhone, sponsorDob, onSaved, onCancel }: OccasionFormProps) {
   const types = useOccasionTypes();
   const [draft, setDraft] = useState<OccasionDraft>(() => (occasion ? draftFromOccasion(occasion, occasionKeyOf(occasion)) : newDraft('family_birthday')));
+  // Migration 00038: reminders on/off, and send them to the family member's own number.
+  const saved = occasion as (SpecialOccasion & { remind?: boolean; send_to_member?: boolean }) | undefined;
+  const [remind, setRemind] = useState(saved?.remind !== false);
+  const [toMember, setToMember] = useState(!!saved?.send_to_member);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const sponsor = { name: defaultPersonName || occasion?.person_name || '', phone: sponsorPhone, dob: sponsorDob };
@@ -35,10 +39,13 @@ export function OccasionForm({ sponsorId, occasion, defaultPersonName, sponsorPh
     const problem = validateDraft(draft, type, sponsor);
     if (problem) { setError(problem); return; }
     setBusy(true); setError('');
-    const row = draftToRow(draft, type, sponsorId, sponsor);
-    const { data, error: err } = occasion
-      ? await supabase.from('special_occasions').update({ ...row, is_auto_generated: occasion.is_auto_generated }).eq('id', occasion.id).select().single()
-      : await supabase.from('special_occasions').insert(row).select().single();
+    const base = draftToRow(draft, type, sponsorId, sponsor);
+    const write = (row: Record<string, unknown>) => (occasion
+      ? supabase.from('special_occasions').update({ ...row, is_auto_generated: occasion.is_auto_generated }).eq('id', occasion.id).select().single()
+      : supabase.from('special_occasions').insert(row).select().single());
+    let { data, error: err } = await write({ ...base, remind, send_to_member: toMember });
+    // Before migration 00038 these two columns do not exist yet.
+    if (err?.code === 'PGRST204' && /(remind|send_to_member)/.test(err.message)) ({ data, error: err } = await write(base));
     setBusy(false);
     if (err) { setError('Unable to save. Please try again.'); return; }
     onSaved(data as SpecialOccasion);
@@ -52,6 +59,19 @@ export function OccasionForm({ sponsorId, occasion, defaultPersonName, sponsorPh
         <Switch id="active" checked={draft.active} onCheckedChange={(v) => setDraft((d) => ({ ...d, active: v }))} />
         <Label htmlFor="active" className="cursor-pointer">Active</Label>
       </div>
+      <div className="flex items-center gap-2">
+        <Switch id="remind" checked={remind} onCheckedChange={setRemind} />
+        <Label htmlFor="remind" className="cursor-pointer">Remind every year · நினைவூட்டல்</Label>
+      </div>
+      {remind && (
+        <div className="flex items-start gap-2">
+          <Switch id="to-member" checked={toMember} onCheckedChange={setToMember} />
+          <Label htmlFor="to-member" className="cursor-pointer leading-snug">
+            Send the reminder to the family member
+            <span className="block text-xs font-normal text-muted-foreground">Uses the member&apos;s own WhatsApp / phone; otherwise it goes to the family head.</span>
+          </Label>
+        </div>
+      )}
       <div className="flex gap-3">
         <Button onClick={handleSubmit} disabled={busy}>
           <Save className="h-4 w-4 mr-2" />
