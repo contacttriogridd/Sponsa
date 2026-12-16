@@ -73,7 +73,7 @@ export function UpcomingObservancesCard() {
           </div>
         )}
         <DaySponsorNames names={names} date={event.on} reasonKey={event.event_key} reasonLabel={`${OBSERVANCE_META[event.event_key].short} · ${OBSERVANCE_META[event.event_key].ta}`}
-          observanceId={event.id} onChanged={load} empty="No monthly sponsors for this day." />
+          observanceId={event.id} onChanged={load} empty="No monthly sponsors for this day." showAll />
       </div>
     );
   };

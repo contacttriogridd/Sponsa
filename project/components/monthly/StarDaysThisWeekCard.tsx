@@ -44,8 +44,8 @@ export function StarDaysThisWeekCard() {
           <div key={`${u.sponsor.id}-${u.occurrence.date}`} className="flex items-center gap-3 p-3 rounded-xl border border-border hover:bg-muted/50 transition-colors">
             <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center text-lg">⭐</div>
             <div className="flex-1 min-w-0">
-              <button type="button" onClick={() => openMonthlySponsorDrawer(parentIdOf(u.sponsor))} className="font-medium truncate hover:text-primary text-left block max-w-full">{subjectLabel(u.sponsor)}</button>
-              <div className="text-sm text-muted-foreground truncate">
+              <button type="button" onClick={() => openMonthlySponsorDrawer(parentIdOf(u.sponsor))} className="font-medium break-words hover:text-primary text-left block max-w-full">{subjectLabel(u.sponsor)}</button>
+              <div className="text-sm text-muted-foreground break-words">
                 {STARS[u.sponsor.star!].ta} ({STARS[u.sponsor.star!].en}) · {formatStarDate(u.occurrence.date)} · {whenLabel(u.daysUntil)}
               </div>
             </div>

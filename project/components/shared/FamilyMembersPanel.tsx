@@ -20,6 +20,7 @@ import {
   type BeneficiaryType, type MemberOccasion,
 } from '@/lib/donation-masters';
 import { useDonationMasters } from '@/lib/donation-masters-store';
+import { isUnsavedPerson, mergeFamilyPeople, personByName } from '@/lib/family-people';
 import { cn } from '@/lib/utils';
 
 export interface FamilyMember { id: string; name: string; relation: string }
@@ -43,38 +44,70 @@ export function useFamilyData(sponsorId: string, sponsorType: 'regular' | 'month
     let cancelled = false;
     setLoading(true);
     (async () => {
-      const ms: FamilyMember[] = [];
+      let ms: FamilyMember[] = [];
       const occ: MemberOccasion[] = [];
-      if (sponsorType === 'monthly') {
-        const [{ data: fam }, { data: me }] = await Promise.all([
-          supabase.from('monthly_family_members').select('*').eq('monthly_sponsor_id', sponsorId).order('created_at'),
-          supabase.from('monthly_sponsors').select('dob').eq('id', sponsorId).maybeSingle(),
-        ]);
-        for (const m of ((fam || []) as { id: string; name: string; relationship: string; relationship_other: string | null; dob: string | null; active?: boolean; deleted_at?: string | null }[]).filter(live)) {
-          const relation = relationshipLabel(m);
-          ms.push({ id: m.id, name: m.name, relation });
-          if (m.dob) occ.push({ memberId: m.id, name: m.name, relation, reasonKey: 'birthday', date: nearestYearly(m.dob, today) });
-        }
-        if (me?.dob) occ.push({ memberId: null, name: headName, relation: 'Self', reasonKey: 'birthday', date: nearestYearly(me.dob as string, today) });
-      } else {
-        const [{ data: fam }, { data: rows }] = await Promise.all([
-          supabase.from('family_members').select('*').eq('sponsor_id', sponsorId).order('created_at'),
-          supabase.from('special_occasions').select('*').eq('sponsor_id', sponsorId).eq('active', true),
-        ]);
-        const famRows = ((fam || []) as { id: string; full_name: string; relationship: string; notes?: string | null; active?: boolean; deleted_at?: string | null }[]).filter(live);
-        for (const m of famRows) ms.push({ id: m.id, name: m.full_name, relation: m.relationship === 'Other' && m.notes && m.notes.length <= 30 ? m.notes : m.relationship });
-        type Occ = Parameters<typeof occasionEvent>[0] & { id: string; person_name: string; family_member_id: string | null; relationship: string | null; occasion_type: string; occasion_type_key?: string | null };
-        for (const o of (rows || []) as Occ[]) {
+      type Occ = Parameters<typeof occasionEvent>[0] & { id: string; sponsor_id: string; person_name: string; family_member_id: string | null; relationship: string | null; occasion_type: string; occasion_type_key?: string | null };
+      type MonthlyMember = { id: string; monthly_sponsor_id: string; name: string; relationship: string; relationship_other: string | null; dob: string | null; active?: boolean; deleted_at?: string | null };
+      type RegularMember = { id: string; full_name: string; relationship: string; notes?: string | null; active?: boolean; deleted_at?: string | null };
+      const regularRelation = (m: RegularMember) => (m.relationship === 'Other' && m.notes && m.notes.length <= 30 ? m.notes : m.relationship);
+      // Relatives saved on the sponsor's occasions (e.g. a child's birthday on the Add Sponsor form) without a family member record.
+      const occasionPeople = (rows: Occ[]) => rows.filter((o) => !o.family_member_id).map((o) => ({ id: `occ:${o.id}`, name: o.person_name, relation: o.relationship }));
+      const addOccasions = (rows: Occ[]) => {
+        for (const o of rows) {
           if (o.family_member_id && !ms.some((m) => m.id === o.family_member_id)) continue;
           const date = nextOccurrence(occasionEvent(o, today), addDays(today, -30));
           if (!date) continue;
-          const member = ms.find((m) => m.id === o.family_member_id);
+          const self = !o.family_member_id && (!o.relationship || o.relationship.trim().toLowerCase() === 'self');
+          const member = o.family_member_id ? ms.find((m) => m.id === o.family_member_id) : self ? undefined : personByName(ms, o.person_name);
           occ.push({
-            memberId: o.family_member_id || null, name: member?.name || o.person_name || headName,
-            relation: member?.relation || (o.family_member_id ? o.relationship || '' : 'Self'),
+            memberId: member?.id || null, name: member?.name || o.person_name || headName,
+            relation: member?.relation || (self ? 'Self' : o.relationship || ''),
             reasonKey: reasonForOccasion(o.occasion_type_key || o.occasion_type), date, occasionId: o.id,
           });
         }
+      };
+      if (sponsorType === 'monthly') {
+        const [{ data: fam }, { data: me }] = await Promise.all([
+          supabase.from('monthly_family_members').select('*').eq('monthly_sponsor_id', sponsorId).order('created_at'),
+          supabase.from('monthly_sponsors').select('dob, sponsor_id').eq('id', sponsorId).maybeSingle(),
+        ]);
+        const saved: FamilyMember[] = [];
+        for (const m of ((fam || []) as MonthlyMember[]).filter(live)) {
+          const relation = relationshipLabel(m);
+          saved.push({ id: m.id, name: m.name, relation });
+          if (m.dob) occ.push({ memberId: m.id, name: m.name, relation, reasonKey: 'birthday', date: nearestYearly(m.dob, today) });
+        }
+        // Linked to a regular sponsor: that family's members and relatives are this family too.
+        const linked = (me as { sponsor_id?: string | null } | null)?.sponsor_id;
+        const extras: { id: string; name: string | null; relation: string | null }[] = [];
+        if (linked) {
+          const [{ data: rf }, { data: ro }] = await Promise.all([
+            supabase.from('family_members').select('*').eq('sponsor_id', linked).order('created_at'),
+            supabase.from('special_occasions').select('*').eq('sponsor_id', linked).eq('active', true),
+          ]);
+          for (const m of ((rf || []) as RegularMember[]).filter(live)) extras.push({ id: `fm:${m.id}`, name: m.full_name, relation: regularRelation(m) });
+          extras.push(...occasionPeople((ro || []) as Occ[]));
+        }
+        ms = mergeFamilyPeople(saved, extras, headName);
+        if (me?.dob) occ.push({ memberId: null, name: headName, relation: 'Self', reasonKey: 'birthday', date: nearestYearly(me.dob as string, today) });
+      } else {
+        const [{ data: fam }, { data: rows }, { data: linkedMonthly }] = await Promise.all([
+          supabase.from('family_members').select('*').eq('sponsor_id', sponsorId).order('created_at'),
+          supabase.from('special_occasions').select('*').eq('sponsor_id', sponsorId).eq('active', true),
+          supabase.from('monthly_sponsors').select('id, name, relationship, deleted_at').eq('sponsor_id', sponsorId),
+        ]);
+        const saved = ((fam || []) as RegularMember[]).filter(live).map((m) => ({ id: m.id, name: m.full_name, relation: regularRelation(m) }));
+        // Monthly sponsors linked to this sponsor are relatives; so are their family members.
+        const monthly = ((linkedMonthly || []) as { id: string; name: string; relationship: string | null; deleted_at?: string | null }[]).filter((m) => !m.deleted_at);
+        const { data: monthlyFam } = monthly.length
+          ? await supabase.from('monthly_family_members').select('*').in('monthly_sponsor_id', monthly.map((m) => m.id))
+          : { data: [] };
+        ms = mergeFamilyPeople(saved, [
+          ...occasionPeople((rows || []) as Occ[]),
+          ...monthly.map((m) => ({ id: `ms:${m.id}`, name: m.name, relation: m.relationship })),
+          ...((monthlyFam || []) as MonthlyMember[]).filter(live).map((m) => ({ id: `mfm:${m.id}`, name: m.name, relation: relationshipLabel(m) })),
+        ], headName);
+        addOccasions((rows || []) as Occ[]);
       }
       if (!cancelled) { setMembers(ms); setOccasions(occ); setLoading(false); }
     })();
@@ -123,6 +156,15 @@ export function FamilyMembersPanel({ sponsorId, sponsorType, headName, members, 
   const next = useMemo(() => nextOccasionByMember(occasions, today, Math.max(windowDays, 1)), [occasions, today, windowDays]);
 
   const isSelf = value.type === 'self';
+  const [saving, setSaving] = useState<string | null>(null);
+  // A relative saved elsewhere (occasion, linked monthly sponsor): saved as this sponsor's family member when first picked.
+  async function pick(m: FamilyMember) {
+    if (!isUnsavedPerson(m.id)) { toggle(m.id); return; }
+    setSaving(m.id);
+    const res = await insertFamilyMember(sponsorType, sponsorId, m.name, m.relation, null);
+    setSaving(null);
+    if (!res.error) onMemberAdded({ id: res.data.id as string, name: m.name, relation: m.relation });
+  }
   const toggle = (id: string) => {
     const ids = value.type === 'family_member' ? value.memberIds : [];
     const nextIds = ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
@@ -169,7 +211,7 @@ export function FamilyMembersPanel({ sponsorId, sponsorType, headName, members, 
           const checked = value.type === 'family_member' && value.memberIds.includes(m.id);
           const rel = relationMeta(m.relation);
           return (
-            <button key={m.id} type="button" className={row(checked)} onClick={() => toggle(m.id)}>
+            <button key={m.id} type="button" className={row(checked)} onClick={() => pick(m)} disabled={saving === m.id}>
               <Checkbox checked={checked} className="mt-0.5 pointer-events-none" tabIndex={-1} aria-hidden />
               <span className="min-w-0 flex-1">
                 <span className="font-medium break-words">{m.name}</span>

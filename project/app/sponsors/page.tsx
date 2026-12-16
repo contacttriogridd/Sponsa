@@ -17,6 +17,8 @@ import { DeleteSponsorDialog } from '@/components/shared/DeleteSponsorDialog';
 import { EVENT_LABELS, EVENT_TABS, byNext, eventsBySponsor, isEventTab, type EventTab, type SponsorEvent } from '@/lib/event-categories';
 import { unlinkedMonthly, type CountMonthly, type SponsorStatusFilter } from '@/lib/sponsor-totals';
 import { cn } from '@/lib/utils';
+import { categoryCounts, peopleByCategory } from '@/lib/sponsor-categories';
+import { SponsorCategoryBreakdown } from '@/components/shared/SponsorCategoryBreakdown';
 import { RecordDonationButton } from '@/components/shared/RecordDonationDialog';
 import { totalsBySponsor, type DonationCategory } from '@/lib/donations';
 import { useDrawerDataChanged } from '@/lib/drawer-store';
@@ -83,14 +85,13 @@ export default function SponsorsPage() {
   const base = sponsors.filter((s) => (filter === 'all' || s.status === filter)
     && (!query || [s.full_name, s.phone, s.whatsapp, s.email, s.sponsor_id].some((v) => v?.toLowerCase().includes(query.toLowerCase()))));
 
-  const counts = useMemo(() => {
+  // 16 Dec 2026 (C2): each category counts its people (sponsors and family members), listed by name below.
+  const groups = useMemo(() => peopleByCategory(base, occasions), [base, occasions]);
+  const counts = useMemo(() => ({
     // Every sponsor record counts once: the sponsors shown + unlinked monthly sponsors (not while searching).
-    const c: Record<string, number> = { all: base.length + (query ? 0 : unlinkedMonthly(monthlySponsors, filter as SponsorStatusFilter).length) };
-    for (const s of base) {
-      for (const category of new Set((events.get(s.id) || []).map((e) => e.category))) c[category] = (c[category] || 0) + 1;
-    }
-    return c;
-  }, [base, events, monthlySponsors, filter, query]);
+    ...categoryCounts(groups),
+    all: base.length + (query ? 0 : unlinkedMonthly(monthlySponsors, filter as SponsorStatusFilter).length),
+  } as Record<string, number>), [groups, base, monthlySponsors, filter, query]);
 
   const rows: { sponsor: Sponsor; shown: SponsorEvent[] }[] = tab === 'all'
     ? base.map((s) => ({ sponsor: s, shown: events.get(s.id) || [] }))
@@ -123,6 +124,8 @@ export default function SponsorsPage() {
             ))}
           </div>
         </div>
+
+        {!loading && <SponsorCategoryBreakdown groups={tab === 'all' ? groups : groups.filter((g) => g.key === tab)} total={counts.all} />}
 
         <Card className="p-3">
           <div className="flex flex-col md:flex-row gap-3">

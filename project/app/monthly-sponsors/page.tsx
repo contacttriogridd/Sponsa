@@ -47,6 +47,10 @@ import { AMOUNT_NOT_SET, AMOUNT_NOT_SET_EN, amountLabel } from '@/lib/amount';
 import { MonthlyRequestPreview } from '@/components/monthly/MonthlyRequestPreview';
 import { loadMonthRequests, type RequestSponsor } from '@/lib/monthly-requests-store';
 import { monthStart, type RequestStatus } from '@/lib/monthly-requests';
+import { monthlyCollection, sponsorMonthRows } from '@/lib/monthly-dues';
+import { loadMonthlyDues, type MonthlyDuesData } from '@/lib/monthly-dues-store';
+import { MonthlySponsorTable } from '@/components/monthly/MonthlySponsorTable';
+import { DueRemindersPanel } from '@/components/dashboard/DueRemindersPanel';
 
 type Row = EventSponsorRow;
 
@@ -72,6 +76,7 @@ export default function MonthlySponsorsPage() {
   const [deletingSponsor, setDeletingSponsor] = useState<Row | null>(null);
   const [requesting, setRequesting] = useState<RequestStatus<RequestSponsor> | null>(null);
   const [sortKey, setSortKey] = useState<MonthlySortKey>('registered');
+  const [dues, setDues] = useState<MonthlyDuesData | null>(null);
 
   // Remember the chosen order on this device.
   useEffect(() => {
@@ -127,7 +132,10 @@ export default function MonthlySponsorsPage() {
   const starToday = useMemo(() => starOn(today), [starOn, today]);
   const starTomorrow = useMemo(() => starOn(addDays(today, 1)), [starOn, today]);
   useEffect(() => { loadPayments(); }, [loadPayments]);
-  const reloadAll = useCallback(() => { loadSponsors(); loadPayments(); }, [loadSponsors, loadPayments]);
+  // Per-sponsor amounts (monthly amount, else event-plan amounts from the calendar), the year's donations.
+  const loadDues = useCallback(() => { loadMonthlyDues(month).then(setDues).catch(() => setDues(null)); }, [month]);
+  useEffect(() => { loadDues(); }, [loadDues]);
+  const reloadAll = useCallback(() => { loadSponsors(); loadPayments(); loadDues(); }, [loadSponsors, loadPayments, loadDues]);
   useDrawerDataChanged(reloadAll);
 
   const paymentBySponsor = useMemo(() => new Map(payments.map((p) => [p.monthly_sponsor_id, p])), [payments]);
@@ -139,15 +147,15 @@ export default function MonthlySponsorsPage() {
   /** Paid this month: marked paid, or a donation recorded for this month. */
   const isPaid = useCallback((id: string) => paymentBySponsor.get(id)?.status === 'paid' || (donatedBySponsor.get(id)?.length || 0) > 0, [paymentBySponsor, donatedBySponsor]);
 
+  // 16 Dec 2026 (C10): Expected = each active sponsor's amount (monthly amount, else event-plan amounts);
+  // Pending = Expected − Collected. Sponsors with no amount show "Amount not set" and are counted separately, never as ₹0.
   const summary = useMemo(() => {
     const active = sponsors.filter((s) => s.status === 'active');
-    const expected = active.reduce((a, s) => a + Number(s.monthly_amount || 0), 0);
-    const collected = sumDonations(monthDonations);
-    const pending = active
-      .filter((s) => !isPaid(s.id))
-      .reduce((a, s) => a + Number(paymentBySponsor.get(s.id)?.amount ?? s.monthly_amount ?? 0), 0);
-    return { activeCount: active.length, expected, collected, pending };
-  }, [sponsors, monthDonations, paymentBySponsor, isPaid]);
+    const c = dues ? monthlyCollection(dues.sponsors, dues.donations, dues.events, month) : null;
+    return { activeCount: active.length, expected: c?.expected ?? null, notSetCount: c?.notSetCount ?? 0, collected: c ? c.collected : sumDonations(monthDonations), pending: c?.pending ?? null, ready: !!c };
+  }, [sponsors, dues, month, monthDonations]);
+  const tableRows = useMemo(() => (dues ? sponsorMonthRows(dues.sponsors, dues.payments, dues.donations, dues.events, month) : []), [dues, month]);
+  const notSetNote = summary.notSetCount ? ` · ${summary.notSetCount} amount not set` : '';
 
   async function setStatus(s: Row, status: Row['status']) {
     const { error } = await supabase.from('monthly_sponsors').update({ status }).eq('id', s.id);
@@ -219,10 +227,14 @@ export default function MonthlySponsorsPage() {
             </div>
             <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 lg:gap-4">
               <StatCard label="Active Monthly Sponsors" value={summary.activeCount} icon={Users} iconColor="text-primary" />
-              <StatCard label="Monthly Collection" value={formatCurrency(summary.expected)} icon={IndianRupee} iconColor="text-warning" trend="Expected from active sponsors" />
+              <StatCard label="Monthly Collection" value={!summary.ready ? '…' : summary.expected == null ? AMOUNT_NOT_SET_EN : formatCurrency(summary.expected)} icon={IndianRupee} iconColor="text-warning" trend={`Expected from active sponsors${notSetNote}`} />
               <StatCard label="Collected" value={formatCurrency(summary.collected)} icon={CheckCircle2} iconColor="text-success" trend={monthLabel} />
-              <StatCard label="Pending" value={formatCurrency(summary.pending)} icon={Clock} iconColor="text-destructive" trend={monthLabel} />
+              <StatCard label="Pending" value={!summary.ready ? '…' : summary.pending == null ? AMOUNT_NOT_SET_EN : formatCurrency(summary.pending)} icon={Clock} iconColor="text-destructive" trend={`${monthLabel}${notSetNote}`} />
             </div>
+
+            <DueRemindersPanel monthlyOnly showSendAll={false} />
+
+            <MonthlySponsorTable rows={tableRows} monthLabel={monthLabel} />
 
             <EventWishesCard
               sponsors={sponsors}

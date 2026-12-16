@@ -43,6 +43,8 @@ interface Props {
   observanceId?: string | null;
   onChanged?: () => void;
   empty?: string;
+  /** Every name, no "+N more" (dashboard Amavasai & Pournami card). */
+  showAll?: boolean;
 }
 
 /**
@@ -50,7 +52,7 @@ interface Props {
  * each with Pending / Sent / Received. Tapping a name: Open sponsor,
  * Send reminder, Record donation.
  */
-export function DaySponsorNames({ names, date, reasonKey, reasonLabel, observanceId, onChanged, empty = 'No sponsors for this day.' }: Props) {
+export function DaySponsorNames({ names, date, reasonKey, reasonLabel, observanceId, onChanged, empty = 'No sponsors for this day.', showAll = false }: Props) {
   const { appUser } = useAuth();
   const canSend = appUser?.role === 'admin' || appUser?.role === 'collector';
   const [expanded, setExpanded] = useState(false);
@@ -58,7 +60,7 @@ export function DaySponsorNames({ names, date, reasonKey, reasonLabel, observanc
   const [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState<DonationPreset | null>(null);
   const [ctx, setCtx] = useState<RequestContext | null>(null);
-  const { shown, more } = visibleNames(names, expanded);
+  const { shown, more } = visibleNames(names, expanded || showAll);
   // Templates and send mode, loaded when a name is tapped (so the WhatsApp tab can open straight from the click).
   useEffect(() => { if (picked && !ctx) loadRequestContext().then(setCtx).catch(() => null); }, [picked, ctx]);
 
@@ -124,7 +126,7 @@ export function DaySponsorNames({ names, date, reasonKey, reasonLabel, observanc
         {more > 0 && (
           <li><button type="button" onClick={() => setExpanded(true)} className="rounded-full px-2.5 py-1 text-xs text-primary hover:underline">+{more} more</button></li>
         )}
-        {expanded && names.length > 5 && (
+        {expanded && !showAll && names.length > 5 && (
           <li><button type="button" onClick={() => setExpanded(false)} className="rounded-full px-2.5 py-1 text-xs text-muted-foreground hover:underline">Show less</button></li>
         )}
       </ul>

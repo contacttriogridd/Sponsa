@@ -29,6 +29,11 @@ import { loadReminderData, useLiveRefresh, type ReminderData } from '@/lib/today
 import { MonthlyRequestsCard } from '@/components/dashboard/MonthlyRequestsCard';
 import { DueRemindersPanel } from '@/components/dashboard/DueRemindersPanel';
 import { CalendarCoverageWarning } from '@/components/settings/CalendarCoverageWarning';
+import { dashboardRows, isSectionVisible, type DashboardSectionId } from '@/lib/dashboard-sections';
+import { peopleByCategory } from '@/lib/sponsor-categories';
+import { SponsorCategoryBreakdown } from '@/components/shared/SponsorCategoryBreakdown';
+import { UnpaidMonthlyPanel } from '@/components/dashboard/UnpaidMonthlyPanel';
+import { Fragment, type ReactNode } from 'react';
 
 const todayLabel = () => new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
 
@@ -43,16 +48,32 @@ export default function DashboardPage() {
   useDrawerDataChanged(load);
   const sponsorById = useMemo(()=>new Map(sponsors.map(x=>[x.id,x])),[sponsors]);
   const thisWeekCount = useMemo(()=>new Set((reminders?.items||[]).filter(i=>i.group==='today'||(i.group==='upcoming'&&i.days<=7)).map(i=>i.key.replace('#next',''))).size,[reminders]); // Totals from every donation row (this used to add up only the 5 latest donations).
+  const groups = useMemo(()=>peopleByCategory(sponsors, occasions),[sponsors, occasions]);
   const totalDonations=sumDonations(donations); const monthTotal=sumDonations(receivedInMonth(donations,`${todayIst().slice(0,7)}-01`)); const people=donations.reduce((a,d)=>a+Number(d.people_helped||0),0); const recent=donations.slice(0,5);
+  // Every block comes from lib/dashboard-sections (shown in that order; hidden ones are not rendered, their data stays).
+  const SECTIONS: Record<DashboardSectionId, () => ReactNode> = {
+    'calendar-warning': () => <CalendarCoverageWarning />,
+    'today-reminders': () => <TodayReminders data={reminders} onChanged={load} />,
+    'monthly-requests': () => <MonthlyRequestsCard />,
+    'reminders-due-card': () => <RemindersDueCard />,
+    'due-reminders': () => <DueRemindersPanel showOverdue={isSectionVisible('due-overdue')} showSendAll={isSectionVisible('due-send-all')} />,
+    'due-overdue': () => null,
+    'due-send-all': () => null,
+    'dates-board': () => <DatesBoard items={reminders?.items||[]} />,
+    'stats': () => <div className="grid grid-cols-2 xl:grid-cols-5 gap-3 lg:gap-4"><StatCard label="Total Sponsors" value={sponsorTotal(sponsors, monthlySponsors, 'active')} icon={Users} iconColor="text-primary" /><StatCard label="Special Days This Week" value={thisWeekCount} icon={CalendarDays} iconColor="text-warning" /><StatCard label="Pending Follow-ups" value={tasks.length} icon={Bell} iconColor="text-destructive" /><StatCard label="Total Donations" value={formatCurrency(totalDonations)} icon={Gift} iconColor="text-success" trend={`This month ${formatCurrency(monthTotal)}`} /><StatCard label="People Helped" value={people} icon={HandHeart} iconColor="text-primary" /></div>,
+    'sponsor-breakdown': () => <SponsorCategoryBreakdown groups={groups} total={sponsorTotal(sponsors, monthlySponsors, 'active')} note="Total Sponsors counts each sponsor once; a person is listed under every category they have." />,
+    'unpaid-monthly': () => <UnpaidMonthlyPanel />,
+    'upcoming-past': () => <UpcomingPastCards items={reminders?.items||[]} />,
+    'follow-ups': () => <Card className="p-5"><div className="flex items-center justify-between mb-4"><h2 className="font-semibold">Follow-ups</h2><Link href="/sponsorships" className="text-sm text-primary">View all</Link></div><div className="space-y-3">{tasks.slice(0,3).map(task=><div key={task.id} className="flex items-start gap-3"><div className="mt-1 h-2 w-2 rounded-full bg-warning" /><div className="flex-1"><div className="text-sm font-medium">{task.title}</div><div className="text-xs text-muted-foreground">Due {task.due_date?formatDateShort(task.due_date):'soon'}{sponsorById.get(task.sponsor_id)&&<> · <button type="button" className="text-primary hover:underline" onClick={()=>openSponsorDrawer(task.sponsor_id)}>{sponsorById.get(task.sponsor_id)!.full_name}</button></>}</div></div><Badge variant="outline" className="text-xs">{task.status}</Badge></div>)}{tasks.length===0&&<p className="text-sm text-muted-foreground">No pending follow-ups.</p>}</div></Card>,
+    'recent-donations': () => <Card className="p-5"><div className="flex items-center justify-between mb-4"><h2 className="font-semibold">Recent donations</h2><Link href="/donations" className="text-sm text-primary">View all</Link></div><div className="space-y-3">{recent.slice(0,3).map(d=><div key={d.id} className="flex items-center gap-3"><div className="h-8 w-8 rounded-lg bg-success/10 flex items-center justify-center"><TrendingUp className="h-4 w-4 text-success" /></div><div className="flex-1"><div className="text-sm font-medium break-words">{d.occasion_name||`${normalizeDonationType(d.type)} donation`}{purposeSuffix(d)&&<span className="font-normal text-muted-foreground">{purposeSuffix(d)}</span>}</div><div className="text-xs text-muted-foreground">{formatDateShort(d.donation_date)}{sponsorById.get(d.sponsor_id)&&<> · <button type="button" className="text-primary hover:underline" onClick={()=>openSponsorDrawer(d.sponsor_id)}>{sponsorById.get(d.sponsor_id)!.full_name}</button></>}</div></div><div className="font-semibold text-sm">{formatCurrency(Number(d.amount))}</div></div>)}</div></Card>,
+    'star-days': () => <StarDaysThisWeekCard />,
+    'observances': () => <UpcomingObservancesCard />,
+  };
+  const section = (id: DashboardSectionId) => SECTIONS[id]();
   if (loading) return <AppLayout><LoadingSkeleton variant="grid" className="mb-6" /><LoadingSkeleton /></AppLayout>;
   return <AppLayout><div className="space-y-6"><div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3"><div><p className="text-sm text-muted-foreground">{todayLabel()}</p><h1 className="text-2xl lg:text-3xl font-semibold mt-1">Good morning<span className="text-primary">.</span></h1><p className="text-muted-foreground mt-1">Here is what needs your attention today.</p></div><div className="flex gap-2"><RecordDonationButton variant="outline" onSaved={()=>load()} /><Link href="/sponsors/new"><Button><Users className="h-4 w-4 mr-2" />Add Sponsor</Button></Link></div></div>
-  <CalendarCoverageWarning />
-  <TodayReminders data={reminders} onChanged={load} />
-  <MonthlyRequestsCard />
-  <RemindersDueCard />
-  <DueRemindersPanel />
-  <DatesBoard items={reminders?.items||[]} />
-  <div className="grid grid-cols-2 xl:grid-cols-5 gap-3 lg:gap-4"><StatCard label="Total Sponsors" value={sponsorTotal(sponsors, monthlySponsors, 'active')} icon={Users} iconColor="text-primary" /><StatCard label="Special Days This Week" value={thisWeekCount} icon={CalendarDays} iconColor="text-warning" /><StatCard label="Pending Follow-ups" value={tasks.length} icon={Bell} iconColor="text-destructive" /><StatCard label="Total Donations" value={formatCurrency(totalDonations)} icon={Gift} iconColor="text-success" trend={`This month ${formatCurrency(monthTotal)}`} /><StatCard label="People Helped" value={people} icon={HandHeart} iconColor="text-primary" /></div>
-  <div className="grid xl:grid-cols-[1.35fr_1fr] gap-6"><UpcomingPastCards items={reminders?.items||[]} />
-  <div className="space-y-6"><Card className="p-5"><div className="flex items-center justify-between mb-4"><h2 className="font-semibold">Follow-ups</h2><Link href="/sponsorships" className="text-sm text-primary">View all</Link></div><div className="space-y-3">{tasks.slice(0,3).map(task=><div key={task.id} className="flex items-start gap-3"><div className="mt-1 h-2 w-2 rounded-full bg-warning" /><div className="flex-1"><div className="text-sm font-medium">{task.title}</div><div className="text-xs text-muted-foreground">Due {task.due_date?formatDateShort(task.due_date):'soon'}{sponsorById.get(task.sponsor_id)&&<> · <button type="button" className="text-primary hover:underline" onClick={()=>openSponsorDrawer(task.sponsor_id)}>{sponsorById.get(task.sponsor_id)!.full_name}</button></>}</div></div><Badge variant="outline" className="text-xs">{task.status}</Badge></div>)}{tasks.length===0&&<p className="text-sm text-muted-foreground">No pending follow-ups.</p>}</div></Card><Card className="p-5"><div className="flex items-center justify-between mb-4"><h2 className="font-semibold">Recent donations</h2><Link href="/donations" className="text-sm text-primary">View all</Link></div><div className="space-y-3">{recent.slice(0,3).map(d=><div key={d.id} className="flex items-center gap-3"><div className="h-8 w-8 rounded-lg bg-success/10 flex items-center justify-center"><TrendingUp className="h-4 w-4 text-success" /></div><div className="flex-1"><div className="text-sm font-medium break-words">{d.occasion_name||`${normalizeDonationType(d.type)} donation`}{purposeSuffix(d)&&<span className="font-normal text-muted-foreground">{purposeSuffix(d)}</span>}</div><div className="text-xs text-muted-foreground">{formatDateShort(d.donation_date)}{sponsorById.get(d.sponsor_id)&&<> · <button type="button" className="text-primary hover:underline" onClick={()=>openSponsorDrawer(d.sponsor_id)}>{sponsorById.get(d.sponsor_id)!.full_name}</button></>}</div></div><div className="font-semibold text-sm">{formatCurrency(Number(d.amount))}</div></div>)}</div></Card></div></div><div className="grid xl:grid-cols-2 gap-6"><StarDaysThisWeekCard /><UpcomingObservancesCard /></div></div></AppLayout>;
+  {dashboardRows().map((ids)=>ids.length>1
+    ? <div key={ids.join('+')} className="grid xl:grid-cols-2 gap-6 items-start">{ids.map((id)=><div key={id} className="min-w-0 space-y-6">{section(id)}</div>)}</div>
+    : <Fragment key={ids[0]}>{section(ids[0])}</Fragment>)}
+  </div></AppLayout>;
 }
