@@ -138,6 +138,20 @@ export function groupDue<C extends DueContact>(rows: DueReminderRow[], contacts:
   };
 }
 
+/** A monthly sponsor's day-of-month plan reminder (the only kind that shows as Overdue or goes in "Send all due"). */
+export const isMonthlyPlanDue = (i: Pick<DueItem, 'row' | 'contact'>) => i.contact.kind === 'monthly' && i.row.reason_key === 'fixed_day';
+
+/**
+ * Dashboard sections: Overdue holds monthly sponsor plans only; occasion and
+ * special-day reminders show in Today / This week. sendAll is exactly what
+ * "Send all due (N)" sends: monthly plan reminders with a valid number.
+ */
+export function duePanelSections<C extends DueContact>(groups: { overdue: DueItem<C>[]; today: DueItem<C>[]; week: DueItem<C>[] }) {
+  const overdue = groups.overdue.filter(isMonthlyPlanDue);
+  const sendAll = [...overdue, ...groups.today, ...groups.week].filter((i) => isMonthlyPlanDue(i) && i.validPhone);
+  return { overdue, today: groups.today, week: groups.week, sendAll };
+}
+
 // ---------------------------------------------------------------- generator mirror (tests)
 
 export interface PlanLite {

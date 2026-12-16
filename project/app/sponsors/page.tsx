@@ -15,6 +15,7 @@ import { formatCurrency } from '@/lib/constants';
 import { useAuth } from '@/lib/auth-context';
 import { DeleteSponsorDialog } from '@/components/shared/DeleteSponsorDialog';
 import { EVENT_LABELS, EVENT_TABS, byNext, eventsBySponsor, isEventTab, type EventTab, type SponsorEvent } from '@/lib/event-categories';
+import { unlinkedMonthly, type CountMonthly, type SponsorStatusFilter } from '@/lib/sponsor-totals';
 import { cn } from '@/lib/utils';
 import { RecordDonationButton } from '@/components/shared/RecordDonationDialog';
 import { totalsBySponsor, type DonationCategory } from '@/lib/donations';
@@ -41,6 +42,7 @@ export default function SponsorsPage() {
   const [tab, setTab] = useState<EventTab>('all');
   const [loading, setLoading] = useState(true);
   const [totals, setTotals] = useState<Map<string, number>>(new Map());
+  const [monthlySponsors, setMonthlySponsors] = useState<CountMonthly[]>([]);
 
   // ?q= from the header search and ?event= for the selected tab.
   useEffect(() => {
@@ -59,6 +61,8 @@ export default function SponsorsPage() {
       supabase.from('donations').select('sponsor_id, amount').not('sponsor_id', 'is', null),
     ]);
     setSponsors((s.data || []) as Sponsor[]);
+    // The All count also includes monthly sponsors with no regular sponsor record.
+    supabase.from('monthly_sponsors').select('id, status, sponsor_id, deleted_at').then(({ data, error }) => { if (!error) setMonthlySponsors((data || []) as CountMonthly[]); });
     setOccasions((o.data || []) as SpecialOccasion[]);
     setTotals(totalsBySponsor((d.data || []) as { sponsor_id: string; amount: number; donation_date: string }[]));
     setLoading(false);
@@ -80,12 +84,13 @@ export default function SponsorsPage() {
     && (!query || [s.full_name, s.phone, s.whatsapp, s.email, s.sponsor_id].some((v) => v?.toLowerCase().includes(query.toLowerCase()))));
 
   const counts = useMemo(() => {
-    const c: Record<string, number> = { all: base.length };
+    // Every sponsor record counts once: the sponsors shown + unlinked monthly sponsors (not while searching).
+    const c: Record<string, number> = { all: base.length + (query ? 0 : unlinkedMonthly(monthlySponsors, filter as SponsorStatusFilter).length) };
     for (const s of base) {
       for (const category of new Set((events.get(s.id) || []).map((e) => e.category))) c[category] = (c[category] || 0) + 1;
     }
     return c;
-  }, [base, events]);
+  }, [base, events, monthlySponsors, filter, query]);
 
   const rows: { sponsor: Sponsor; shown: SponsorEvent[] }[] = tab === 'all'
     ? base.map((s) => ({ sponsor: s, shown: events.get(s.id) || [] }))

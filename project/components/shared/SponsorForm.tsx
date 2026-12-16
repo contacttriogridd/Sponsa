@@ -2,11 +2,11 @@
 
 import { OccasionFields } from '@/components/shared/OccasionFields';
 import { TITLES, occasionCategory, occasionKeyOf } from '@/lib/occasion-details';
-import { draftFromOccasion, draftToRow, newDraft, validateDraft, type OccasionDraft } from '@/lib/occasion-draft';
+import { draftFromOccasion, draftToRow, newDraft, selfBirthdayDraft, syncSelfBirthday, validateDraft, type OccasionDraft } from '@/lib/occasion-draft';
 import { useOccasionTypes } from '@/lib/use-occasion-types';
 import type { SpecialOccasion } from '@/lib/types';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Save, X, Plus, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -123,14 +123,19 @@ export function SponsorForm({ sponsor, onSaved, onCancel }: SponsorFormProps) {
   /** A new occasion reminds "Reminder days before" ahead (default 3) and on the day. */
   const withReminder = (d: OccasionDraft): OccasionDraft => ({ ...d, remind_days_before: reminderDays > 0 ? [reminderDays, 0] : [0] });
 
+  /** An occasion already covers the category; Birthday means the sponsor's own birthday, not a family member's. */
+  const hasCategory = (category: DonationCategory) => occasions.some((d) => (ONE_TIME.includes(category) ? d.type_key === 'other'
+    : category === 'Birthday' ? d.type_key === 'self_birthday'
+      : categoryOfType(d.type_key, types.find((t) => t.key === d.type_key)?.category) === category));
+
   /** Picking a category adds that occasion (once), with the right fields. */
   function chooseCategory(category: DonationCategory) {
     setForm((f) => ({ ...f, sponsor_category: category }));
     const typeKey = CATEGORY_TYPE[category];
     if (!typeKey) return;
-    const has = occasions.some((d) => ONE_TIME.includes(category) ? d.type_key === 'other' : categoryOfType(d.type_key, types.find((t) => t.key === d.type_key)?.category) === category);
-    if (has) return;
-    const draft = withReminder(newDraft(typeKey));
+    if (hasCategory(category)) return;
+    // Birthday: the sponsor's own birthday, from the name and date of birth entered above.
+    const draft = typeKey === 'self_birthday' ? selfBirthdayDraft(withReminder(newDraft(typeKey)), sponsorDefaults) : withReminder(newDraft(typeKey));
     if (ONE_TIME.includes(category)) {
       draft.repeat = { ...draft.repeat, recurrence: 'none' };
       draft.occasion_name_en = category === 'Annadhanam' ? 'Annadhanam' : '';
@@ -140,6 +145,16 @@ export function SponsorForm({ sponsor, onSaved, onCancel }: SponsorFormProps) {
   }
 
   const sponsorDefaults = { name: form.full_name, dob: form.dob, phone: form.whatsapp || form.phone };
+
+  // The own-birthday occasion follows the name / date of birth typed above (until edited by hand).
+  const lastSponsor = useRef({ name: form.full_name, dob: form.dob });
+  useEffect(() => {
+    const prev = lastSponsor.current;
+    const next = { name: form.full_name, dob: form.dob };
+    lastSponsor.current = next;
+    if (prev.name === next.name && prev.dob === next.dob) return;
+    setOccasions((all) => syncSelfBirthday(all, prev, next));
+  }, [form.full_name, form.dob]);
 
   /** Saves the occasions; removed ones are deactivated, not deleted. */
   async function saveOccasions(sponsorId: string): Promise<boolean> {
@@ -219,8 +234,7 @@ export function SponsorForm({ sponsor, onSaved, onCancel }: SponsorFormProps) {
       if (!monthly.start_month) { setError('Monthly Sponsor: the start month is required.'); return; }
       if (monthly.end_month && monthly.end_month < monthly.start_month) { setError('Monthly Sponsor: the end month is before the start month.'); return; }
     } else if (!ONE_TIME.includes(category)) {
-      const has = occasions.some((d) => categoryOfType(d.type_key, types.find((t) => t.key === d.type_key)?.category) === category);
-      if (!has) { setError(`${category}: add the ${category.toLowerCase()} details below.`); return; }
+      if (!hasCategory(category)) { setError(`${category}: add the ${category.toLowerCase()} details below.`); return; }
     }
     for (const d of occasions.filter((x) => !x.id || x.touched)) {
       const problem = validateDraft(d, types.find((t) => t.key === d.type_key), sponsorDefaults);
@@ -489,7 +503,11 @@ export function SponsorForm({ sponsor, onSaved, onCancel }: SponsorFormProps) {
             />
           </div>
         ))}
-        <Button type="button" variant="outline" onClick={() => setOccasions((all) => [...all, withReminder(newDraft(all.length === 0 ? CATEGORY_TYPE[form.sponsor_category as DonationCategory] || 'self_birthday' : 'family_birthday'))])}>
+        <Button type="button" variant="outline" onClick={() => setOccasions((all) => {
+          const typeKey = all.length === 0 ? CATEGORY_TYPE[form.sponsor_category as DonationCategory] || 'self_birthday' : 'family_birthday';
+          const draft = withReminder(newDraft(typeKey));
+          return [...all, typeKey === 'self_birthday' ? selfBirthdayDraft(draft, sponsorDefaults) : draft];
+        })}>
           <Plus className="h-4 w-4 mr-2" />{occasions.length === 0 ? 'Add an occasion' : 'Add another occasion'}
         </Button>
       </Card>

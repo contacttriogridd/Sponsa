@@ -162,6 +162,31 @@ export interface SponsorDefaults {
   phone?: string | null;
 }
 
+/**
+ * The sponsor's own birthday (self_birthday), filled from the name and date of
+ * birth already typed in Add Sponsor. Family birthdays are separate drafts.
+ */
+export function selfBirthdayDraft(d: OccasionDraft, sponsor: SponsorDefaults): OccasionDraft {
+  return { ...d, type_key: 'self_birthday', person_name: sponsor.name.trim(), relationship: 'Self', occasion_date: sponsor.dob || d.occasion_date };
+}
+
+/**
+ * Keeps new (unsaved) own-birthday drafts in step when the name or date of
+ * birth above changes, unless the date was changed by hand in the occasion.
+ */
+export function syncSelfBirthday(drafts: OccasionDraft[], prev: SponsorDefaults, next: SponsorDefaults): OccasionDraft[] {
+  let changed = false;
+  const out = drafts.map((d) => {
+    if (d.id || d.type_key !== 'self_birthday') return d;
+    const date = !d.occasion_date || d.occasion_date === (prev.dob || '') ? next.dob || '' : d.occasion_date;
+    const name = !d.person_name.trim() || d.person_name.trim() === prev.name.trim() ? next.name.trim() : d.person_name;
+    if (date === d.occasion_date && name === d.person_name) return d;
+    changed = true;
+    return { ...d, occasion_date: date, person_name: name };
+  });
+  return changed ? out : drafts;
+}
+
 const relationOf = (d: OccasionDraft) => (d.relationship === 'Other' ? d.relationship_other.trim() : d.relationship);
 
 /** First problem with a draft, or null. */

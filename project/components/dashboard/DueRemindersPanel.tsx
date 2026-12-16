@@ -16,7 +16,7 @@ import { shortDay } from '@/lib/observances';
 import { todayIst } from '@/lib/monthly-sponsors';
 import { monthName } from '@/lib/monthly-request';
 import { loadRequestContext, type RequestContext } from '@/lib/monthly-requests-store';
-import { groupDue, type DueItem } from '@/lib/reminders-due';
+import { duePanelSections, groupDue, type DueItem } from '@/lib/reminders-due';
 import { ensureDueReminders, loadDuePanel, markDueSent, markDueSkipped, type DueContactFull, type DuePanelData } from '@/lib/reminders-due-store';
 import { donationPresetFor, reasonTitle, reminderMessage } from '@/lib/reminder-actions';
 import { channelFor, sendReminder } from '@/lib/reminder-sender';
@@ -54,9 +54,10 @@ export function DueRemindersPanel() {
   const refresh = useCallback(() => { load(); }, [load]);
   useDrawerDataChanged(refresh);
 
-  const groups = useMemo(() => (data?.ready ? groupDue(data.rows, data.contacts, today, data.lunarDays, data.leadDays) : { overdue: [], today: [], week: [] }), [data, today]);
+  // Overdue and "Send all due" are monthly sponsor plans only; occasions and special days stay in Today / This week.
+  const groups = useMemo(() => duePanelSections(data?.ready ? groupDue(data.rows, data.contacts, today, data.lunarDays, data.leadDays) : { overdue: [], today: [], week: [] }), [data, today]);
   const all = useMemo(() => [...groups.overdue, ...groups.today, ...groups.week], [groups]);
-  const sendable = all.filter((i) => i.validPhone);
+  const sendable = groups.sendAll;
   const kind = ctx ? channelFor(ctx.sendMode) : 'link';
 
   if (!data) return null;
