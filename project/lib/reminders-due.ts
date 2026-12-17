@@ -152,31 +152,6 @@ export function duePanelSections<C extends DueContact>(groups: { overdue: DueIte
   return { overdue, today: groups.today, week: groups.week, sendAll };
 }
 
-export interface DuePanelOptions {
-  /** Show the Overdue section (hidden on the dashboard, lib/dashboard-sections). */
-  showOverdue: boolean;
-  /** Show "Send all due (N)". */
-  showSendAll: boolean;
-  /** Monthly Sponsors page: only monthly sponsors' plan dues, in every section. */
-  monthlyOnly: boolean;
-}
-
-/**
- * What one Reminders Due panel shows (16 Dec 2026, C4 / C9). Dashboard: no
- * Overdue and no Send all. Monthly Sponsors page: each monthly sponsor's
- * dues (overdue, today, this week).
- */
-export function duePanelView<C extends DueContact>(groups: { overdue: DueItem<C>[]; today: DueItem<C>[]; week: DueItem<C>[] }, opts: DuePanelOptions) {
-  const s = duePanelSections(groups);
-  const keep = (list: DueItem<C>[]) => (opts.monthlyOnly ? list.filter(isMonthlyPlanDue) : list);
-  return {
-    overdue: opts.showOverdue ? keep(s.overdue) : [],
-    today: keep(s.today),
-    week: keep(s.week),
-    sendAll: opts.showSendAll ? s.sendAll : [],
-  };
-}
-
 // ---------------------------------------------------------------- generator mirror (tests)
 
 export interface PlanLite {

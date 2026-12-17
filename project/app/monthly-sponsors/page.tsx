@@ -47,10 +47,10 @@ import { AMOUNT_NOT_SET, AMOUNT_NOT_SET_EN, amountLabel } from '@/lib/amount';
 import { MonthlyRequestPreview } from '@/components/monthly/MonthlyRequestPreview';
 import { loadMonthRequests, type RequestSponsor } from '@/lib/monthly-requests-store';
 import { monthStart, type RequestStatus } from '@/lib/monthly-requests';
-import { monthlyCollection, sponsorMonthRows } from '@/lib/monthly-dues';
+import { monthlyCollection, sponsorMonthRows, unpaidForMonth } from '@/lib/monthly-dues';
 import { loadMonthlyDues, type MonthlyDuesData } from '@/lib/monthly-dues-store';
 import { MonthlySponsorTable } from '@/components/monthly/MonthlySponsorTable';
-import { DueRemindersPanel } from '@/components/dashboard/DueRemindersPanel';
+import { MonthlyDuesList } from '@/components/monthly/MonthlyDuesList';
 
 type Row = EventSponsorRow;
 
@@ -232,7 +232,7 @@ export default function MonthlySponsorsPage() {
               <StatCard label="Pending" value={!summary.ready ? '…' : summary.pending == null ? AMOUNT_NOT_SET_EN : formatCurrency(summary.pending)} icon={Clock} iconColor="text-destructive" trend={`${monthLabel}${notSetNote}`} />
             </div>
 
-            <DueRemindersPanel monthlyOnly showSendAll={false} />
+            <MonthlyDuesList rows={unpaidForMonth(tableRows)} month={month} onChanged={reloadAll} />
 
             <MonthlySponsorTable rows={tableRows} monthLabel={monthLabel} />
 

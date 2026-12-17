@@ -27,9 +27,8 @@ import { TodayReminders } from '@/components/dashboard/TodayReminders';
 import { UpcomingPastCards } from '@/components/dashboard/UpcomingPastCards';
 import { loadReminderData, useLiveRefresh, type ReminderData } from '@/lib/today-reminders-store';
 import { MonthlyRequestsCard } from '@/components/dashboard/MonthlyRequestsCard';
-import { DueRemindersPanel } from '@/components/dashboard/DueRemindersPanel';
 import { CalendarCoverageWarning } from '@/components/settings/CalendarCoverageWarning';
-import { dashboardRows, isSectionVisible, type DashboardSectionId } from '@/lib/dashboard-sections';
+import { dashboardRows, type DashboardSectionId } from '@/lib/dashboard-sections';
 import { peopleByCategory } from '@/lib/sponsor-categories';
 import { SponsorCategoryBreakdown } from '@/components/shared/SponsorCategoryBreakdown';
 import { UnpaidMonthlyPanel } from '@/components/dashboard/UnpaidMonthlyPanel';
@@ -56,9 +55,6 @@ export default function DashboardPage() {
     'today-reminders': () => <TodayReminders data={reminders} onChanged={load} />,
     'monthly-requests': () => <MonthlyRequestsCard />,
     'reminders-due-card': () => <RemindersDueCard />,
-    'due-reminders': () => <DueRemindersPanel showOverdue={isSectionVisible('due-overdue')} showSendAll={isSectionVisible('due-send-all')} />,
-    'due-overdue': () => null,
-    'due-send-all': () => null,
     'dates-board': () => <DatesBoard items={reminders?.items||[]} />,
     'stats': () => <div className="grid grid-cols-2 xl:grid-cols-5 gap-3 lg:gap-4"><StatCard label="Total Sponsors" value={sponsorTotal(sponsors, monthlySponsors, 'active')} icon={Users} iconColor="text-primary" /><StatCard label="Special Days This Week" value={thisWeekCount} icon={CalendarDays} iconColor="text-warning" /><StatCard label="Pending Follow-ups" value={tasks.length} icon={Bell} iconColor="text-destructive" /><StatCard label="Total Donations" value={formatCurrency(totalDonations)} icon={Gift} iconColor="text-success" trend={`This month ${formatCurrency(monthTotal)}`} /><StatCard label="People Helped" value={people} icon={HandHeart} iconColor="text-primary" /></div>,
     'sponsor-breakdown': () => <SponsorCategoryBreakdown groups={groups} total={sponsorTotal(sponsors, monthlySponsors, 'active')} note="Total Sponsors counts each sponsor once; a person is listed under every category they have." />,

@@ -16,7 +16,7 @@ import { shortDay } from '@/lib/observances';
 import { todayIst } from '@/lib/monthly-sponsors';
 import { monthName } from '@/lib/monthly-request';
 import { loadRequestContext, type RequestContext } from '@/lib/monthly-requests-store';
-import { duePanelView, groupDue, type DueItem, type DuePanelOptions } from '@/lib/reminders-due';
+import { duePanelSections, groupDue, type DueItem } from '@/lib/reminders-due';
 import { ensureDueReminders, loadDuePanel, markDueSent, markDueSkipped, type DueContactFull, type DuePanelData } from '@/lib/reminders-due-store';
 import { donationPresetFor, reasonTitle, reminderMessage } from '@/lib/reminder-actions';
 import { channelFor, sendReminder } from '@/lib/reminder-sender';
@@ -32,7 +32,7 @@ type Item = DueItem<DueContactFull>;
  * one-tap Send, Mark sent, Skip and Record donation; "Send all due" steps
  * through them. Sent, received and skipped ones don't show again.
  */
-export function DueRemindersPanel({ showOverdue = true, showSendAll = true, monthlyOnly = false }: Partial<DuePanelOptions> = {}) {
+export function DueRemindersPanel() {
   const { appUser } = useAuth();
   const by = { id: appUser?.id, name: appUser?.full_name || appUser?.email };
   const canSend = appUser?.role === 'admin' || appUser?.role === 'collector';
@@ -54,9 +54,8 @@ export function DueRemindersPanel({ showOverdue = true, showSendAll = true, mont
   const refresh = useCallback(() => { load(); }, [load]);
   useDrawerDataChanged(refresh);
 
-  // Overdue and "Send all due" are monthly sponsor plans only; the dashboard hides both (lib/dashboard-sections),
-  // and the Monthly Sponsors page shows only monthly dues (monthlyOnly).
-  const groups = useMemo(() => duePanelView(data?.ready ? groupDue(data.rows, data.contacts, today, data.lunarDays, data.leadDays) : { overdue: [], today: [], week: [] }, { showOverdue, showSendAll, monthlyOnly }), [data, today, showOverdue, showSendAll, monthlyOnly]);
+  // Overdue and "Send all due" are monthly sponsor plans only; occasions and special days stay in Today / This week.
+  const groups = useMemo(() => duePanelSections(data?.ready ? groupDue(data.rows, data.contacts, today, data.lunarDays, data.leadDays) : { overdue: [], today: [], week: [] }), [data, today]);
   const all = useMemo(() => [...groups.overdue, ...groups.today, ...groups.week], [groups]);
   const sendable = groups.sendAll;
   const kind = ctx ? channelFor(ctx.sendMode) : 'link';
@@ -170,8 +169,8 @@ export function DueRemindersPanel({ showOverdue = true, showSendAll = true, mont
         <div className="flex items-start gap-3">
           <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0"><BellRing className="h-5 w-5" /></div>
           <div>
-            <h2 className="font-semibold">{monthlyOnly ? 'Monthly dues' : 'Reminders Due'}</h2>
-            <p className="text-sm text-muted-foreground">{monthlyOnly ? 'மாதாந்திர நிலுவைகள் — each monthly sponsor\'s dues: overdue, today and this week.' : 'நினைவூட்டல்கள் — monthly plans, special days and occasions, created automatically.'}</p>
+            <h2 className="font-semibold">Reminders Due</h2>
+            <p className="text-sm text-muted-foreground">நினைவூட்டல்கள் — monthly plans, special days and occasions, created automatically.</p>
           </div>
         </div>
         {canSend && sendable.length > 0 && (
@@ -181,7 +180,7 @@ export function DueRemindersPanel({ showOverdue = true, showSendAll = true, mont
 
       {all.length === 0 ? (
         <div className="py-4 text-center text-sm text-muted-foreground flex items-center justify-center gap-2">
-          <CheckCircle2 className="h-4 w-4 text-success" />{monthlyOnly ? 'No monthly dues this week.' : 'No reminders due this week.'}
+          <CheckCircle2 className="h-4 w-4 text-success" />No reminders due this week.
         </div>
       ) : (
         <div className="space-y-4">

@@ -12,9 +12,6 @@ export type DashboardSectionId =
   | 'today-reminders'
   | 'monthly-requests'
   | 'reminders-due-card'
-  | 'due-reminders'
-  | 'due-overdue'
-  | 'due-send-all'
   | 'dates-board'
   | 'stats'
   | 'sponsor-breakdown'
@@ -29,8 +26,6 @@ export interface DashboardSection {
   id: DashboardSectionId;
   label: string;
   visible: boolean;
-  /** Parts of another section (shown inside it, not as a block of their own). */
-  partOf?: DashboardSectionId;
   group?: string;
 }
 
@@ -39,10 +34,8 @@ export const DASHBOARD_SECTIONS: DashboardSection[] = [
   { id: 'today-reminders', label: "Today's reminders", visible: true },
   { id: 'monthly-requests', label: 'Monthly sponsorship requests (1st–3rd)', visible: true },
   { id: 'reminders-due-card', label: 'Reminders due today', visible: true },
-  { id: 'due-reminders', label: 'Reminders Due (Today / This week)', visible: true },
-  // 16 Dec 2026 (C4): no overdues on the dashboard; monthly dues are on the Monthly Sponsors page.
-  { id: 'due-overdue', label: 'Reminders Due: Overdue', visible: false, partOf: 'due-reminders' },
-  { id: 'due-send-all', label: 'Reminders Due: Send all due', visible: false, partOf: 'due-reminders' },
+  // 16–17 Dec 2026 (C4, C11): Reminders Due (Overdue, "Send all due") is not on the dashboard at all.
+  // Monthly dues are in Donations → Dues and on the Monthly Sponsors page.
   { id: 'dates-board', label: 'Sponsor dates', visible: true },
   { id: 'stats', label: 'Totals', visible: true },
   { id: 'sponsor-breakdown', label: 'Sponsors by category', visible: true },
@@ -63,7 +56,7 @@ export function isSectionVisible(id: DashboardSectionId, sections: DashboardSect
 export function dashboardRows(sections: DashboardSection[] = DASHBOARD_SECTIONS): DashboardSectionId[][] {
   const rows: { group?: string; ids: DashboardSectionId[] }[] = [];
   for (const s of sections) {
-    if (!s.visible || s.partOf) continue;
+    if (!s.visible) continue;
     const last = rows[rows.length - 1];
     if (s.group && last && last.group === s.group) last.ids.push(s.id);
     else rows.push({ group: s.group, ids: [s.id] });

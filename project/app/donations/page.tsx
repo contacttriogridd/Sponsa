@@ -26,6 +26,9 @@ import { todayIst } from '@/lib/monthly-sponsors';
 import { addDays } from '@/lib/star-days';
 import type { Donation, MessageLog, Sponsor } from '@/lib/types';
 import { MonthlyReportDownload } from '@/components/shared/MonthlyReportDownload';
+import { MonthlyDuesList } from '@/components/monthly/MonthlyDuesList';
+import { sponsorMonthRows, unpaidForMonth } from '@/lib/monthly-dues';
+import { loadMonthlyDues, type MonthlyDuesData } from '@/lib/monthly-dues-store';
 
 type Row = Donation & {
   sponsors?: { id: string; full_name: string; preferred_name: string | null; phone: string | null; whatsapp: string | null; email: string | null } | null;
@@ -63,8 +66,15 @@ export default function DonationsPage() {
     setLoading(false);
   }, []);
 
-  useEffect(() => { load(); }, [load]);
-  useDrawerDataChanged(load);
+  // 17 Dec 2026 (C11): this month's monthly dues, from the same calculation as the Monthly Sponsors page (lib/monthly-dues).
+  const dueMonth = `${todayIst().slice(0, 7)}-01`;
+  const [dues, setDues] = useState<MonthlyDuesData | null>(null);
+  const loadDues = useCallback(() => { loadMonthlyDues(dueMonth).then(setDues).catch(() => setDues(null)); }, [dueMonth]);
+  const dueRows = useMemo(() => (dues ? unpaidForMonth(sponsorMonthRows(dues.sponsors, dues.payments, dues.donations, dues.events, dueMonth)) : []), [dues, dueMonth]);
+  const reload = useCallback(() => { load(); loadDues(); }, [load, loadDues]);
+
+  useEffect(() => { reload(); }, [reload]);
+  useDrawerDataChanged(reload);
 
   // Dates are compared as IST calendar dates (YYYY-MM-DD).
   const today = todayIst();
@@ -152,6 +162,9 @@ export default function DonationsPage() {
           </div>
         </Card>
 
+        {/* Donations list, with the Dues column beside it on wide screens and below it on phones. */}
+        <div className="grid lg:grid-cols-[minmax(0,1fr)_24rem] gap-5 items-start">
+        <div className="min-w-0">
         {loading ? (
           <div className="py-10 text-center text-muted-foreground">Loading...</div>
         ) : (
@@ -218,9 +231,12 @@ export default function DonationsPage() {
             )}
           </div>
         )}
+        </div>
+        <MonthlyDuesList rows={dueRows} month={dueMonth} onChanged={reload} className="lg:sticky lg:top-4" />
+        </div>
       </div>
 
-      <RecordDonationDialog open={recording} onOpenChange={setRecording} onSaved={() => load()} />
+      <RecordDonationDialog open={recording} onOpenChange={setRecording} onSaved={() => reload()} />
 
       <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">

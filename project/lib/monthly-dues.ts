@@ -33,10 +33,11 @@ export type DueEvent = Pick<ObservanceView, 'event_key' | 'label' | 'on'>;
 export type DuePayment = { monthly_sponsor_id: string; month: string; status: string; amount?: number | null };
 export type DueDonation = { monthly_sponsor_id?: string | null; amount: number | string; donation_date: string; occasion_date?: string | null; received?: boolean | null; deleted_at?: string | null };
 
-export type MonthStatus = 'paid' | 'unpaid' | 'not_set';
+export type MonthStatus = 'paid' | 'partly_paid' | 'unpaid' | 'not_set';
 
 export const MONTH_STATUS_LABELS: Record<MonthStatus, string> = {
   paid: 'Paid · செலுத்தப்பட்டது',
+  partly_paid: 'Partly paid · பகுதி செலுத்தப்பட்டது',
   unpaid: 'Unpaid · செலுத்தவில்லை',
   not_set: 'Amount not set · தொகை குறிப்பிடப்படவில்லை',
 };
@@ -95,11 +96,10 @@ export function receivedInYear(id: string, donations: DueDonation[], month: stri
     .reduce((a, d) => a + (Number(d.amount) || 0), 0);
 }
 
-/** Paid for the month: marked paid, or a received donation for that month. */
-export function isPaidForMonth(id: string, payments: DuePayment[], donations: DueDonation[], month: string): boolean {
+/** Marked paid for the month (Mark paid), whatever the amount received. */
+export function isMarkedPaid(id: string, payments: DuePayment[], month: string): boolean {
   const m = month.slice(0, 7) + '-01';
-  return payments.some((p) => p.monthly_sponsor_id === id && p.month === m && p.status === 'paid')
-    || donations.some((d) => counts(d) && d.monthly_sponsor_id === id && donationMonth(d) === m);
+  return payments.some((p) => p.monthly_sponsor_id === id && p.month === m && p.status === 'paid');
 }
 
 export interface SponsorMonthRow<S extends DueSponsor = DueSponsor> {
@@ -109,7 +109,7 @@ export interface SponsorMonthRow<S extends DueSponsor = DueSponsor> {
   dueDate: string | null;
   receivedThisMonth: number;
   receivedThisYear: number;
-  /** This month's amount minus what was received for it (not below 0); null when the amount is not set. */
+  /** This month's amount minus what was received for it (not below 0); 0 when marked paid; null when the amount is not set. */
   balanceDue: number | null;
 }
 
@@ -119,12 +119,14 @@ export function sponsorMonthRows<S extends DueSponsor>(sponsors: S[], payments: 
     .filter((s) => isActiveInMonth(s, month))
     .map((s) => {
       const amount = amountForMonth(s, events, month);
-      const paid = isPaidForMonth(s.id, payments, donations, month);
       const receivedThisMonth = receivedForMonth(s.id, donations, month);
+      // Paid: marked paid, or received the full amount (any amount when none is set). Partly paid: less than the amount.
+      const paid = isMarkedPaid(s.id, payments, month) || (receivedThisMonth > 0 && (amount == null || receivedThisMonth >= amount));
+      const status: MonthStatus = paid ? 'paid' : amount == null ? 'not_set' : receivedThisMonth > 0 ? 'partly_paid' : 'unpaid';
       return {
         sponsor: s,
         amount,
-        status: (paid ? 'paid' : amount == null ? 'not_set' : 'unpaid') as MonthStatus,
+        status,
         dueDate: dueDateForMonth(s, events, month),
         receivedThisMonth,
         receivedThisYear: receivedInYear(s.id, donations, month),
@@ -134,7 +136,7 @@ export function sponsorMonthRows<S extends DueSponsor>(sponsors: S[], payments: 
     .sort((a, b) => a.sponsor.name.localeCompare(b.sponsor.name));
 }
 
-/** Not paid for the month (unpaid or amount not set), by due date then name. Monthly sponsors only. */
+/** Not paid for the month (unpaid, partly paid or amount not set), by due date then name. Monthly sponsors only. */
 export function unpaidForMonth<S extends DueSponsor>(rows: SponsorMonthRow<S>[]): SponsorMonthRow<S>[] {
   return rows.filter((r) => r.status !== 'paid')
     .sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999') || a.sponsor.name.localeCompare(b.sponsor.name));

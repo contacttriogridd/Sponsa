@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DASHBOARD_SECTIONS, dashboardRows, isSectionVisible } from '@/lib/dashboard-sections';
-import { duePanelView, groupDue, isMonthlyPlanDue, type DueContact, type DueReminderRow } from '@/lib/reminders-due';
 import { peopleByCategory, categoryCounts } from '@/lib/sponsor-categories';
 import { isUnsavedPerson, mergeFamilyPeople, personByName } from '@/lib/family-people';
 import {
@@ -12,7 +11,9 @@ import {
 import { sponsorsForDay, visibleNames } from '@/lib/day-sponsors';
 import type { SpecialOccasion } from '@/lib/types';
 
-// Client change list of 16 Dec 2026 (docs/client-requirements.md). Test names start with the requirement ID.
+// Client change lists of 16 and 17 Dec 2026 (docs/client-requirements.md). Test names start with the requirement ID.
+
+const src = (f: string) => readFileSync(f, 'utf8');
 
 // ---------------------------------------------------------------- fixtures
 
@@ -28,23 +29,6 @@ const occ = (sponsor_id: string, extra: Record<string, unknown>) => ({
   id: `${sponsor_id}-${Math.random()}`, sponsor_id, active: true, person_name: '', relationship: 'Self', family_member_id: null,
   occasion_type: 'Birthday', occasion_type_key: null, occasion_name_en: null, notes: null, occasion_date: '1990-01-01', ...extra,
 }) as unknown as SpecialOccasion;
-
-const contact = (id: string, kind: 'monthly' | 'regular'): DueContact => ({ id, kind, name: `Sponsor ${id}`, phone: '9876543210', monthly_amount: 500, payment_day: 5, status: 'active' });
-const row = (id: string, owner: string, due: string, extra: Partial<DueReminderRow> = {}): DueReminderRow => ({
-  id, owner_id: owner, monthly_sponsor_id: owner, sponsor_id: null, reason_key: 'fixed_day', reason_label: 'Monthly Sponsorship',
-  due_date: due, status: 'pending', amount: 500, ...extra,
-} as DueReminderRow);
-const dueFixture = () => {
-  const today = '2026-12-16';
-  const rows = [
-    row('m-over', 'm1', '2026-12-10'),
-    row('m-today', 'm2', '2026-12-16'),
-    row('occ-today', 's1', '2026-12-16', { reason_key: 'self_birthday', occasion_id: 'o1', monthly_sponsor_id: null, sponsor_id: 's1' }),
-    row('ama-week', 'm1', '2026-12-19', { reason_key: 'amavasai', reason_label: 'Amavasai', observance_id: 'x1' }),
-    row('m-week', 'm3', '2026-12-20'),
-  ];
-  return groupDue(rows, [contact('m1', 'monthly'), contact('m2', 'monthly'), contact('m3', 'monthly'), contact('s1', 'regular')], today, 7);
-};
 
 // ---------------------------------------------------------------- C1
 
@@ -113,35 +97,35 @@ test('C3 unpaid monthly sponsors: every monthly sponsor not paid this month, wit
   assert.deepEqual(unpaid.map((r) => [r.sponsor.phone, r.amount, r.dueDate]), [
     ['9876543210', 1000, '2026-12-05'], ['9876543210', 500, '2026-12-19'], ['9876543210', null, null],
   ]);
+  // Read-only on the dashboard: no buttons (Send / Record donation are in Donations → Dues).
+  const panel = src('components/dashboard/UnpaidMonthlyPanel.tsx');
+  assert.doesNotMatch(panel, /<Button|<button/);
+  assert.match(panel, /unpaidForMonth\(sponsorMonthRows\(/, 'same calculation as C8');
 });
 
 // ---------------------------------------------------------------- C4
 
-test('C4 dashboard: no Overdue section and no "Send all due"; Today / This week still shown', () => {
-  assert.equal(isSectionVisible('due-overdue'), false);
-  assert.equal(isSectionVisible('due-send-all'), false);
-  assert.equal(isSectionVisible('due-reminders'), true);
-  const view = duePanelView(dueFixture(), { showOverdue: isSectionVisible('due-overdue'), showSendAll: isSectionVisible('due-send-all'), monthlyOnly: false });
-  assert.deepEqual(view.overdue, []);
-  assert.deepEqual(view.sendAll, []);
-  assert.deepEqual(view.today.map((i) => i.row.id), ['m-today', 'occ-today']);
-  assert.deepEqual(view.week.map((i) => i.row.id), ['ama-week', 'm-week']);
+test('C4 dashboard: no Overdue section and no "Send all due" (the Reminders Due panel is not on the dashboard)', () => {
+  const page = src('app/dashboard/page.tsx');
+  assert.doesNotMatch(page, /DueRemindersPanel/);
+  assert.doesNotMatch(page, /Send all due|Overdue/);
+  assert.ok(!dashboardRows().flat().some((id) => /due-reminders|overdue/.test(id)));
+  // Occasion and special-day reminders stay on their own pages.
+  assert.match(page, /TodayReminders/);
 });
 
 // ---------------------------------------------------------------- C5, C6, F2
 
-test('C5 C6 F2 dashboard sections come from one config; Recent donations, Follow-ups and Overdue are hidden by default', () => {
-  for (const id of ['recent-donations', 'follow-ups', 'due-overdue'] as const) assert.equal(isSectionVisible(id), false, id);
+test('C5 C6 F2 dashboard sections come from one config; Recent donations and Follow-ups are hidden by default', () => {
+  for (const id of ['recent-donations', 'follow-ups'] as const) assert.equal(isSectionVisible(id), false, id);
   const shown = dashboardRows().flat();
   assert.ok(!shown.includes('recent-donations') && !shown.includes('follow-ups'));
   assert.ok(shown.includes('unpaid-monthly') && shown.includes('sponsor-breakdown') && shown.includes('observances'));
-  assert.ok(!shown.includes('due-overdue'), 'parts of a section are not blocks of their own');
-  // Turning a section back on is a config change only.
+  // Turning a section back on is a config change only; its data was never deleted.
   const flipped = DASHBOARD_SECTIONS.map((s) => (s.id === 'follow-ups' ? { ...s, visible: true } : s));
   assert.deepEqual(dashboardRows(flipped).find((r) => r.includes('follow-ups')), ['upcoming-past', 'follow-ups']);
   // The dashboard page renders through the config.
-  const page = readFileSync('app/dashboard/page.tsx', 'utf8');
-  assert.match(page, /dashboardRows\(\)/);
+  assert.match(src('app/dashboard/page.tsx'), /dashboardRows\(\)/);
 });
 
 // ---------------------------------------------------------------- C7
@@ -171,25 +155,29 @@ test('C8 per-sponsor table: amount, this-month status, received this year and ba
     don('b', 400, '2026-03-02'),
     don('c', 500, '2026-06-02'),
     don('b', 999, '2026-12-01', { received: false }),                                         // pledged, not received
+    don('d', 300, '2026-12-04'),                                                               // part of ₹1,000
   ];
-  const rows = sponsorMonthRows(sponsors, [], donations, [], month);
+  const all = [...sponsors, ms('d', { name: 'Devi', monthly_amount: 1000 }), ms('e', { name: 'Ezhil', monthly_amount: 800 })];
+  const rows = sponsorMonthRows(all, [{ monthly_sponsor_id: 'e', month, status: 'paid' }], donations, [], month);
   assert.deepEqual(rows.map((r) => [r.sponsor.name, r.amount, r.status, r.receivedThisYear, r.balanceDue]), [
     ['Anand', 1000, 'paid', 2000, 0],
     ['Bala', 1000, 'unpaid', 400, 1000],
     ['Chitra', null, 'not_set', 500, null],
+    ['Devi', 1000, 'partly_paid', 300, 700],
+    ['Ezhil', 800, 'paid', 0, 0],                                                               // marked paid
   ]);
 });
 
 // ---------------------------------------------------------------- C9
 
-test('C9 monthly dues on the Monthly Sponsors page: monthly sponsors\' plan dues only, overdue included', () => {
-  const view = duePanelView(dueFixture(), { showOverdue: true, showSendAll: false, monthlyOnly: true });
-  assert.deepEqual(view.overdue.map((i) => i.row.id), ['m-over']);
-  assert.deepEqual(view.today.map((i) => i.row.id), ['m-today']);
-  assert.deepEqual(view.week.map((i) => i.row.id), ['m-week']);
-  assert.ok([...view.overdue, ...view.today, ...view.week].every(isMonthlyPlanDue));
-  const page = readFileSync('app/monthly-sponsors/page.tsx', 'utf8');
-  assert.match(page, /<DueRemindersPanel monthlyOnly/);
+test('C9 monthly dues on the Monthly Sponsors page: every sponsor not fully paid, with Send and Record donation', () => {
+  const month = '2026-12-01';
+  const rows = sponsorMonthRows([ms('a', { name: 'Anand', monthly_amount: 1000 }), ms('b', { name: 'Bala', monthly_amount: 500 })], [], [don('b', 500, '2026-12-02')], [], month);
+  assert.deepEqual(unpaidForMonth(rows).map((r) => r.sponsor.name), ['Anand']);
+  assert.match(src('app/monthly-sponsors/page.tsx'), /<MonthlyDuesList rows=\{unpaidForMonth\(tableRows\)\}/);
+  const list = src('components/monthly/MonthlyDuesList.tsx');
+  assert.match(list, /'Send'/);
+  assert.match(list, />Record donation</);
 });
 
 // ---------------------------------------------------------------- C10
@@ -213,6 +201,32 @@ test('C10 Monthly Collection: expected from amounts (monthly, else event plan), 
   assert.equal(none.notSetCount, 2);
 });
 
+// ---------------------------------------------------------------- C11
+
+test('C11 Donations → Dues: same calculation as C8/C9, a column of its own, name / phone / amount / due month / status / actions', () => {
+  const month = '2027-03-01';
+  const sponsors = [
+    ms('a', { name: 'Anand', monthly_amount: 1000, payment_day: 5 }),
+    ms('b', { name: 'Bala', monthly_amount: 1000, payment_day: 2 }),
+    ms('c', { name: 'Chitra', payment_day: 9 }),
+    ms('d', { name: 'Devi', monthly_amount: 400 }),
+  ];
+  const dues = unpaidForMonth(sponsorMonthRows(sponsors, [], [don('b', 250, '2027-03-02'), don('d', 400, '2027-03-02')], [], month));
+  assert.deepEqual(dues.map((r) => [r.sponsor.name, r.sponsor.phone, r.amount, r.status]), [
+    ['Bala', '9876543210', 1000, 'partly_paid'],
+    ['Anand', '9876543210', 1000, 'unpaid'],
+    ['Chitra', '9876543210', null, 'not_set'],
+  ]);
+  const page = src('app/donations/page.tsx');
+  assert.match(page, /unpaidForMonth\(sponsorMonthRows\(/, 'reuses lib/monthly-dues');
+  assert.match(page, /<MonthlyDuesList/);
+  assert.match(page, /lg:grid-cols-\[minmax\(0,1fr\)_24rem\]/, 'own column on desktop, stacked below on phones');
+  const list = src('components/monthly/MonthlyDuesList.tsx');
+  for (const part of ['displayPhone', 'amountLabel', 'Due month', 'MONTH_STATUS_LABELS', "'Send'", '>Record donation<']) assert.ok(list.includes(part), part);
+  // No second due calculation in the list itself.
+  assert.doesNotMatch(list, /amountForMonth|receivedForMonth|monthly_amount/);
+});
+
 // ---------------------------------------------------------------- F1
 
 test('F1 no hardcoded months, dates or events: any month and any calendar event work from data', () => {
@@ -225,7 +239,8 @@ test('F1 no hardcoded months, dates or events: any month and any calendar event 
   assert.equal(dueDateForMonth(ms('p', { payment_day: 31 }), [], '2031-04-01'), '2031-04-30');
   // The new code has no fixed dates, month names or festival names.
   for (const f of ['lib/monthly-dues.ts', 'lib/sponsor-categories.ts', 'lib/family-people.ts', 'lib/dashboard-sections.ts',
-    'components/dashboard/UnpaidMonthlyPanel.tsx', 'components/monthly/MonthlySponsorTable.tsx', 'components/shared/SponsorCategoryBreakdown.tsx']) {
+    'components/dashboard/UnpaidMonthlyPanel.tsx', 'components/monthly/MonthlySponsorTable.tsx', 'components/shared/SponsorCategoryBreakdown.tsx',
+    'components/monthly/MonthlyDuesList.tsx']) {
     const code = readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
     assert.doesNotMatch(code, /\b20\d\d-\d\d-\d\d\b/, `${f}: fixed date`);
     assert.doesNotMatch(code, /\b(January|February|March|April|June|July|August|September|October|November|December)\b/, `${f}: month name`);

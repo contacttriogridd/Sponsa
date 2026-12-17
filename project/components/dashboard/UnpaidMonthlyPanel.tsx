@@ -10,13 +10,14 @@ import { formatStarDate, monthKey, todayIst } from '@/lib/monthly-sponsors';
 import { monthName } from '@/lib/monthly-request';
 import { sponsorMonthRows, unpaidForMonth } from '@/lib/monthly-dues';
 import { loadMonthlyDues, type MonthlyDuesData } from '@/lib/monthly-dues-store';
-import { openMonthlySponsorDrawer, useDrawerDataChanged } from '@/lib/drawer-store';
+import { useDrawerDataChanged } from '@/lib/drawer-store';
 import { cn } from '@/lib/utils';
 
 /**
  * Dashboard (16 Dec 2026, C3): every monthly sponsor who has not paid for the
  * current month, with full name, phone, monthly amount and due date.
- * Monthly sponsors only.
+ * Monthly sponsors only. Read-only (17 Dec 2026): no buttons; Send and
+ * Record donation are in Donations → Dues.
  */
 export function UnpaidMonthlyPanel() {
   const today = todayIst();
@@ -60,7 +61,7 @@ export function UnpaidMonthlyPanel() {
             <tbody>
               {unpaid.map((r) => (
                 <tr key={r.sponsor.id} className="border-b border-border/60 last:border-0 align-top">
-                  <td className="py-2 px-1"><button type="button" className="font-medium hover:text-primary text-left break-words" onClick={() => openMonthlySponsorDrawer(r.sponsor.id)}>{r.sponsor.name}</button></td>
+                  <td className="py-2 px-1 font-medium break-words">{r.sponsor.name}</td>
                   <td className="py-2 px-1 whitespace-nowrap">{r.sponsor.phone ? displayPhone(r.sponsor.phone) : 'No phone number'}</td>
                   <td className={cn('py-2 px-1 text-right', r.amount == null && 'text-xs text-muted-foreground')}>{amountLabel(r.amount)}</td>
                   <td className={cn('py-2 px-1 whitespace-nowrap', r.dueDate && r.dueDate < today && 'text-destructive')}>{r.dueDate ? formatStarDate(r.dueDate) : 'Not set · குறிப்பிடப்படவில்லை'}</td>

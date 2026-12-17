@@ -7,11 +7,11 @@ import { MONTH_STATUS_LABELS, type SponsorMonthRow } from '@/lib/monthly-dues';
 import { openMonthlySponsorDrawer } from '@/lib/drawer-store';
 import { cn } from '@/lib/utils';
 
-const STATUS_TONE = { paid: 'text-success', unpaid: 'text-destructive', not_set: 'text-muted-foreground' } as const;
+const STATUS_TONE = { paid: 'text-success', partly_paid: 'text-warning', unpaid: 'text-destructive', not_set: 'text-muted-foreground' } as const;
 
 /**
  * Monthly Sponsors page (16 Dec 2026, C8): one row per active monthly sponsor
- * with the monthly amount, this month's status, received this year and
+ * with the monthly amount, this month's status (paid / partly paid / unpaid / not set), received this year and
  * balance due for the month, plus the totals.
  */
 export function MonthlySponsorTable({ rows, monthLabel }: { rows: SponsorMonthRow[]; monthLabel: string }) {
@@ -50,7 +50,7 @@ export function MonthlySponsorTable({ rows, monthLabel }: { rows: SponsorMonthRo
                 <td className="py-2 px-1">Total · மொத்தம் ({rows.length})</td>
                 <td className="py-2 px-1 text-right">{formatCurrency(sum((r) => r.amount))}</td>
                 <td className="py-2 px-1 text-xs font-normal text-muted-foreground">
-                  {rows.filter((r) => r.status === 'paid').length} paid · {rows.filter((r) => r.status === 'unpaid').length} unpaid · {rows.filter((r) => r.status === 'not_set').length} not set
+                  {rows.filter((r) => r.status === 'paid').length} paid · {rows.filter((r) => r.status === 'partly_paid').length} partly paid · {rows.filter((r) => r.status === 'unpaid').length} unpaid · {rows.filter((r) => r.status === 'not_set').length} not set
                 </td>
                 <td className="py-2 px-1 text-right">{formatCurrency(sum((r) => r.receivedThisYear))}</td>
                 <td className="py-2 px-1 text-right">{formatCurrency(sum((r) => r.balanceDue))}</td>
