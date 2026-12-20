@@ -120,7 +120,7 @@ test('C5 C6 F2 dashboard sections come from one config; Recent donations and Fol
   for (const id of ['recent-donations', 'follow-ups'] as const) assert.equal(isSectionVisible(id), false, id);
   const shown = dashboardRows().flat();
   assert.ok(!shown.includes('recent-donations') && !shown.includes('follow-ups'));
-  assert.ok(shown.includes('unpaid-monthly') && shown.includes('sponsor-breakdown') && shown.includes('observances'));
+  assert.ok(shown.includes('sponsor-breakdown') && shown.includes('observances'));
   // Turning a section back on is a config change only; its data was never deleted.
   const flipped = DASHBOARD_SECTIONS.map((s) => (s.id === 'follow-ups' ? { ...s, visible: true } : s));
   assert.deepEqual(dashboardRows(flipped).find((r) => r.includes('follow-ups')), ['upcoming-past', 'follow-ups']);
@@ -131,7 +131,8 @@ test('C5 C6 F2 dashboard sections come from one config; Recent donations and Fol
 // ---------------------------------------------------------------- C7
 
 test('C7 Amavasai / Pournami and star days list every monthly sponsor by full name, no "+N more"', () => {
-  const sponsors = Array.from({ length: 21 }, (_, i) => ({ ...ms(`s${i}`, { name: `Full Name Number ${String(i).padStart(2, '0')}` }), sponsor_events: [] }));
+  // 20 Dec 2026 (C16): opted-in sponsors (here all 21 ticked Amavasai on the form).
+  const sponsors = Array.from({ length: 21 }, (_, i) => ({ ...ms(`s${i}`, { name: `Full Name Number ${String(i).padStart(2, '0')}` }), sponsor_events: [{ event_key: 'amavasai', amount: null, paksha: 'both' }] }));
   const names = sponsorsForDay({ event_key: 'amavasai', on: '2026-12-19', label: { paksha: null } } as never, sponsors);
   assert.equal(names.length, 21);
   assert.deepEqual(visibleNames(names, true), { shown: names, more: 0 }, 'shown in full');
@@ -218,7 +219,9 @@ test('C11 Donations → Dues: same calculation as C8/C9, a column of its own, na
     ['Chitra', '9876543210', null, 'not_set'],
   ]);
   const page = src('app/donations/page.tsx');
-  assert.match(page, /unpaidForMonth\(sponsorMonthRows\(/, 'reuses lib/monthly-dues');
+  // 20 Dec 2026 (C13): the page keeps the month's rows (sponsorMonthRows) for "Sponsors who have not given" and Dues.
+  assert.match(page, /sponsorMonthRows\(dues\.sponsors/, 'reuses lib/monthly-dues');
+  assert.match(page, /unpaidForMonth\(monthRows\)/, 'reuses lib/monthly-dues');
   assert.match(page, /<MonthlyDuesList/);
   assert.match(page, /lg:grid-cols-\[minmax\(0,1fr\)_24rem\]/, 'own column on desktop, stacked below on phones');
   const list = src('components/monthly/MonthlyDuesList.tsx');

@@ -8,6 +8,7 @@
  */
 
 import { normalizeDonationType } from '@/lib/constants';
+import { donorAndFor, donorStats, type MonthlyLinks } from '@/lib/donors';
 import { thanksStatus } from '@/lib/messaging';
 import { displayPhone, normalizePhone } from '@/lib/phone';
 import type { Donation, MessageLog } from '@/lib/types';
@@ -46,7 +47,13 @@ export function exportPhone(value: string | null | undefined): string {
 
 // ---------------------------------------------------------------- monthly donation report
 
-export const REPORT_COLUMNS = ['S.No', 'Donation Date', 'Sponsor Name', 'Phone', 'Donation Type', 'Monthly Sponsor', 'Occasion / Note', 'Amount (₹)', 'Thanks Status', 'Thanks Sent On', 'Sent By'] as const;
+// 20 Dec 2026 (C20): who gave, who it is for, the event and its date, then the donation date and amount.
+export const REPORT_COLUMNS = ['S.No', 'Sponsor Name', 'Donor (who gave)', 'For', 'Event', 'Event Date', 'Donation Date', 'Amount (₹)', 'Phone', 'Donation Type', 'Monthly Sponsor', 'Note', 'Thanks Status', 'Thanks Sent On', 'Sent By'] as const;
+/** 1-based column numbers in REPORT_COLUMNS (for formats). */
+export const REPORT_COL = { eventDate: 6, date: 7, amount: 8, phone: 9, thanksOn: 14 } as const;
+
+/** The report's month filter, shared with the Donations page's month view: by donation date. */
+export const inReportMonth = (d: { donation_date?: string | null }, month: string) => (d.donation_date || '').slice(0, 7) === month.slice(0, 7);
 
 export type ReportDonation = Donation & {
   sponsors?: { full_name?: string | null; phone?: string | null; whatsapp?: string | null } | null;
@@ -58,6 +65,14 @@ export interface ReportRow {
   /** YYYY-MM-DD, the donation date (not when the record was created). */
   date: string;
   name: string;
+  /** Who gave (C23). */
+  donor: string;
+  /** Who it is for: "Self", a family member, "Whole family" or another name. */
+  forLabel: string;
+  /** Occasion type and name, e.g. "Daughter's Birthday — Magizh's 10th". */
+  event: string;
+  /** YYYY-MM-DD of the occasion, or ''. */
+  eventDate: string;
   phone: string;
   type: string;
   monthly: 'Yes' | 'No';
@@ -77,6 +92,8 @@ export interface MonthlyReport {
   rows: ReportRow[];
   total: number;
   count: number;
+  /** Distinct donors (a donor giving for several family members counts once). */
+  donors: number;
   money: number;
   food: number;
   summary: { name: string; phone: string; count: number; amount: number }[];
@@ -92,23 +109,28 @@ const phoneOf = (d: ReportDonation) => d.sponsors?.whatsapp || d.sponsors?.phone
  * filter as the Donations page), sorted by date then sponsor name, with the
  * totals and a per-sponsor summary.
  */
-export function buildMonthlyReport(donations: ReportDonation[], logs: MessageLog[], month: string, generatedBy: string, now: Date = new Date()): MonthlyReport {
+export function buildMonthlyReport(donations: ReportDonation[], logs: MessageLog[], month: string, generatedBy: string, now: Date = new Date(), links: MonthlyLinks = new Map()): MonthlyReport {
   const [y, m] = month.split('-').map(Number);
   const monthLabel = `${MONTHS[m - 1]} ${y}`;
   const inMonth = donations
-    .filter((d) => d.donation_date?.slice(0, 7) === month.slice(0, 7))
+    .filter((d) => inReportMonth(d, month))
     .sort((a, b) => a.donation_date.localeCompare(b.donation_date) || nameOf(a).localeCompare(nameOf(b)));
 
   const rows: ReportRow[] = inMonth.map((d, i) => {
     const t = thanksStatus(d, logs);
+    const who = donorAndFor(d);
     return {
       sno: i + 1,
       date: d.donation_date.slice(0, 10),
       name: nameOf(d),
+      donor: who.donor,
+      forLabel: who.forLabel,
+      event: who.event,
+      eventDate: (who.eventDate || '').slice(0, 10),
       phone: exportPhone(phoneOf(d)),
       type: normalizeDonationType(d.type),
       monthly: d.sponsor_type === 'monthly' || d.monthly_sponsor_id ? 'Yes' : 'No',
-      note: [d.occasion_name, d.notes].filter(Boolean).join(' — '),
+      note: d.notes || '',
       amount: plainAmount(d.amount),
       thanks: t.sent ? 'Sent' : t.awaitingConfirm ? 'Opened (not confirmed)' : 'Pending',
       thanksOn: t.at ? ddmmyyyy(t.at) : '',
@@ -134,6 +156,7 @@ export function buildMonthlyReport(donations: ReportDonation[], logs: MessageLog
     rows,
     total: rows.reduce((a, r) => a + r.amount, 0),
     count: rows.length,
+    donors: donorStats(inMonth, links).donors,
     money: rows.filter((r) => r.type === 'Money').reduce((a, r) => a + r.amount, 0),
     food: rows.filter((r) => r.type === 'Food').reduce((a, r) => a + r.amount, 0),
     summary: Array.from(byName.values()).sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name)),
@@ -142,13 +165,19 @@ export function buildMonthlyReport(donations: ReportDonation[], logs: MessageLog
 
 export const reportFileName = (month: string, ext: 'xlsx' | 'csv') => `VP-Trust-Donations-${month.slice(0, 4)}-${month.slice(5, 7)}.${ext}`;
 
+/** One donation as REPORT_COLUMNS cells (dates as DD-MM-YYYY text). */
+export function reportCells(x: ReportRow): Cell[] {
+  return [x.sno, x.name, x.donor, x.forLabel, x.event, x.eventDate ? ddmmyyyy(x.eventDate) : '', ddmmyyyy(x.date), x.amount, x.phone, x.type, x.monthly, x.note, x.thanks, x.thanksOn, x.sentBy];
+}
+
 /** The report as CSV rows: header lines, the table, totals (or the "no donations" line). */
 export function monthlyReportCsvRows(r: MonthlyReport): Cell[][] {
   const out: Cell[][] = [[r.title], [r.subtitle], [r.generated], [], [...REPORT_COLUMNS]];
   if (!r.rows.length) { out.push(['No donations recorded for this month']); return out; }
-  for (const x of r.rows) out.push([x.sno, ddmmyyyy(x.date), x.name, x.phone, x.type, x.monthly, x.note, x.amount, x.thanks, x.thanksOn, x.sentBy]);
-  out.push([], ['', '', 'TOTAL', '', '', '', '', r.total], ['', '', 'Number of donations', '', '', '', '', r.count],
-    ['', '', 'Subtotal – Money', '', '', '', '', r.money], ['', '', 'Subtotal – Food', '', '', '', '', r.food]);
+  for (const x of r.rows) out.push(reportCells(x));
+  const line = (label: string, value: number) => ['', '', '', '', '', '', label, value];
+  out.push([], line('TOTAL', r.total), line('Number of donations', r.count), line('Distinct donors', r.donors),
+    line('Subtotal – Money', r.money), line('Subtotal – Food', r.food));
   out.push([], ['Sponsor Summary'], ['Sponsor Name', 'Phone', 'Number of Donations', 'Total Amount (₹)']);
   for (const s of r.summary) out.push([s.name, s.phone, s.count, s.amount]);
   return out;

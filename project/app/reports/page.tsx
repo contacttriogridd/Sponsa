@@ -11,7 +11,11 @@ import { supabase } from '@/lib/supabase/client';
 import { formatCurrency, formatDate } from '@/lib/constants';
 import { DonationAnalysisCard } from '@/components/reports/DonationAnalysisCard';
 import { MonthlySponsorsReport } from '@/components/monthly/MonthlySponsorsReport';
-import { CATEGORY_META, categoryOf, sumDonations, totalsByCategory, totalsBySponsor } from '@/lib/donations';
+import { CATEGORY_META, categoryOf, sumDonations, totalsByCategory } from '@/lib/donations';
+import { donorStats, monthlyLinksOf, totalsByDonor, type DonorDonation } from '@/lib/donors';
+import { selectAll } from '@/lib/select-all';
+import { useAuth } from '@/lib/auth-context';
+import { ReconciliationCard } from '@/components/reports/ReconciliationCard';
 import { downloadCsv } from '@/lib/export-download';
 import { ddmmyyyy, exportPhone, plainAmount } from '@/lib/export';
 import { MonthlyReportDownload } from '@/components/shared/MonthlyReportDownload';
@@ -24,6 +28,10 @@ interface ReportData {
   totalSponsors: number;
   activeSponsors: number;
   totalDonations: number;
+  /** 20 Dec 2026 (C22): distinct donors (one person giving for family members is one donor). */
+  totalDonors: number;
+  monthDonors: number;
+  monthDonations: number;
   totalAmount: number;
   totalPeople: number;
   monthlyAmount: number;
@@ -36,6 +44,7 @@ interface ReportData {
 
 
 export default function ReportsPage() {
+  const { appUser } = useAuth();
   const [report, setReport] = useState<ReportData | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -46,20 +55,26 @@ export default function ReportsPage() {
       const monthStart = `${today.slice(0, 7)}-01`;
       const yearStart = `${today.slice(0, 4)}-01-01`;
 
-      const [sponsors, donations, requests] = await Promise.all([
+      const [sponsors, donations, requests, monthly] = await Promise.all([
         supabase.from('sponsors').select('id,status'),
-        supabase.from('donations').select('*'),
+        selectAll((from, to) => supabase.from('donations').select('*').order('id').range(from, to)),
         supabase.from('sponsorship_requests').select('status'),
+        supabase.from('monthly_sponsors').select('id, sponsor_id'),
       ]);
 
       const allSponsors = sponsors.data || [];
-      const allDonations = (donations.data || []) as { amount: number; people_helped: number; donation_date: string }[];
+      const allDonations = (donations.data || []) as (DonorDonation & { amount: number; people_helped: number; donation_date: string })[];
+      const links = monthlyLinksOf((monthly.error ? [] : monthly.data || []) as { id: string; sponsor_id: string | null }[]);
+      const thisMonth = donorStats(allDonations.filter((d) => d.donation_date >= monthStart && d.donation_date <= today), links);
       const allRequests = requests.data || [];
 
       setReport({
         totalSponsors: allSponsors.length,
         activeSponsors: allSponsors.filter((s) => s.status === 'active').length,
         totalDonations: allDonations.length,
+        totalDonors: donorStats(allDonations, links).donors,
+        monthDonors: thisMonth.donors,
+        monthDonations: thisMonth.donations,
         totalAmount: sumDonations(allDonations),
         totalPeople: allDonations.reduce((a, d) => a + Number(d.people_helped || 0), 0),
         monthlyAmount: sumDonations(allDonations.filter((d) => d.donation_date >= monthStart && d.donation_date <= today)),
@@ -76,8 +91,12 @@ export default function ReportsPage() {
   // Explicit columns, dates as DD-MM-YYYY, amounts as plain numbers, phones as +91 text, UTF-8 BOM.
   async function exportSponsors() {
     const { data } = await supabase.from('sponsors').select('*').order('full_name');
-    const { data: dons } = await supabase.from('donations').select('sponsor_id, amount').not('sponsor_id', 'is', null);
-    const totals = totalsBySponsor((dons || []) as { sponsor_id: string; amount: number; donation_date: string }[]);
+    // As the donor, including a linked monthly sponsor's donations (C22).
+    const [{ data: dons }, { data: ms }] = await Promise.all([
+      selectAll((from, to) => supabase.from('donations').select('*').or('sponsor_id.not.is.null,monthly_sponsor_id.not.is.null').order('id').range(from, to)),
+      supabase.from('monthly_sponsors').select('id, sponsor_id'),
+    ]);
+    const totals = totalsByDonor(dons as DonorDonation[], monthlyLinksOf((ms || []) as { id: string; sponsor_id: string | null }[]));
     downloadCsv([
       ['Name', 'Mobile (WhatsApp)', 'Alternate mobile', 'Email', 'City', 'Category', 'Status', 'Total Donations (₹)', 'Created On'],
       ...(data || []).map((x: any) => [x.full_name, exportPhone(x.whatsapp), exportPhone(x.phone), x.email, x.city, x.sponsor_category, x.status, totals.get(x.id) || 0, ddmmyyyy(x.created_at)]),
@@ -135,10 +154,10 @@ export default function ReportsPage() {
 
   const metrics = report ? [
     { label: 'Total Sponsors', value: report.totalSponsors, sub: `${report.activeSponsors} active`, icon: Users, color: 'text-primary' },
-    { label: 'Total Donations', value: report.totalDonations, sub: 'All time', icon: Gift, color: 'text-success' },
+    { label: 'Total Donations', value: report.totalDonations, sub: `All time · ${report.totalDonors} donors`, icon: Gift, color: 'text-success' },
     { label: 'Total Amount', value: formatCurrency(report.totalAmount), sub: 'All time', icon: BarChart3, color: 'text-warning' },
     { label: 'People Helped', value: report.totalPeople.toLocaleString(), sub: 'All time', icon: HandHeart, color: 'text-primary' },
-    { label: 'This Month', value: formatCurrency(report.monthlyAmount), sub: 'Donations', icon: Gift, color: 'text-success' },
+    { label: 'This Month', value: formatCurrency(report.monthlyAmount), sub: `Sponsors given ${report.monthDonors} · ${report.monthDonations} donations`, icon: Gift, color: 'text-success' },
     { label: 'This Year', value: formatCurrency(report.yearlyAmount), sub: 'Donations', icon: BarChart3, color: 'text-warning' },
     { label: 'Confirmed', value: report.confirmedRequests, sub: 'Sponsorship requests', icon: HandHeart, color: 'text-primary' },
     { label: 'Completed', value: report.completedRequests, sub: 'Sponsorship requests', icon: HandHeart, color: 'text-success' },
@@ -214,6 +233,8 @@ export default function ReportsPage() {
             </div>
           </Card>
         )}
+
+        {appUser?.role === 'admin' && <ReconciliationCard />}
 
         <DonationAnalysisCard />
         <MonthlySponsorsReport />

@@ -11,7 +11,7 @@ const obs = (id: string, date: string, key: Observance['event_key']): Observance
   ({ id, date, event_key: key, event_en: key, event_ta: key, is_hidden: false, override_date: null, note: null, source: 'csv', created_at: '', updated_at: '' } as Observance);
 
 // The reported bug: Amavasai 7 Jan showed no sponsors; Pournami 23 Dec showed only "2 sponsors" with no names.
-test('lunar matching: every active monthly sponsor on Amavasai 7 Jan and Pournami 23 Dec (names, not a count)', () => {
+test('lunar matching (20 Dec 2026, C16): only opted-in sponsors on Amavasai 7 Jan and Pournami 23 Dec, by name', () => {
   const sponsors = [
     sp('a', 'Arun'), sp('b', 'Bala', { reminder_recurrence: 'pournami' }),
     sp('c', 'Chitra', { sponsor_events: [{ event_key: 'amavasai', amount: null, paksha: 'both' }] }),
@@ -20,11 +20,19 @@ test('lunar matching: every active monthly sponsor on Amavasai 7 Jan and Pournam
   ];
   const events = observanceViews([obs('p', '2026-12-23', 'pournami'), obs('n', '2027-01-07', 'amavasai')], '2026-12-10', '2027-01-31');
   const [pournami, amavasai] = events;
-  assert.deepEqual(sponsorsForDay(pournami, sponsors).map((s) => s.name), ['Arun', 'Bala', 'Chitra']);
-  assert.deepEqual(sponsorsForDay(amavasai, sponsors).map((s) => s.name), ['Arun', 'Bala', 'Chitra']);
-  // Dates beyond the "days before" window carry names too (they used to show a count only).
-  const days = lunarDaysWithSponsors(sponsors, events, '2026-12-10', 2);
-  assert.ok(days.every((d) => !d.inWindow && d.sponsors.length === 3));
+  // Standing opt-in from the form: Monthly reminder (Bala → Pournami) or the Monthly Events ticks (Chitra → Amavasai).
+  assert.deepEqual(sponsorsForDay(pournami, sponsors).map((s) => s.name), ['Bala']);
+  assert.deepEqual(sponsorsForDay(amavasai, sponsors).map((s) => s.name), ['Chitra']);
+  // One-month changes from the card: Arun in for January's Amavasai; Bala out of December's Pournami.
+  const plans = [
+    { monthly_sponsor_id: 'a', plan_type: 'amavasai', start_date: '2027-01-01', end_date: '2027-01-31', active: true, source: 'app' },
+    { monthly_sponsor_id: 'b', plan_type: 'pournami', start_date: '2026-12-01', end_date: '2026-12-31', active: false, source: 'app' },
+  ];
+  assert.deepEqual(sponsorsForDay(pournami, sponsors, plans).map((s) => s.name), []);
+  assert.deepEqual(sponsorsForDay(amavasai, sponsors, plans).map((s) => s.name), ['Arun', 'Chitra']);
+  // Dates beyond the "days before" window carry names too (they used to show a count only); count = names.
+  const days = lunarDaysWithSponsors(sponsors, events, '2026-12-10', 2, plans);
+  assert.deepEqual(days.map((d) => [d.inWindow, d.sponsors.map((s) => s.name)]), [[false, []], [false, ['Arun', 'Chitra']]]);
 });
 
 test('other special days list only sponsors whose plan includes them', () => {

@@ -20,7 +20,9 @@ import { cn } from '@/lib/utils';
 import { categoryCounts, peopleByCategory } from '@/lib/sponsor-categories';
 import { SponsorCategoryBreakdown } from '@/components/shared/SponsorCategoryBreakdown';
 import { RecordDonationButton } from '@/components/shared/RecordDonationDialog';
-import { totalsBySponsor, type DonationCategory } from '@/lib/donations';
+import { type DonationCategory } from '@/lib/donations';
+import { monthlyLinksOf, totalsByDonor, type DonorDonation } from '@/lib/donors';
+import { selectAll } from '@/lib/select-all';
 import { useDrawerDataChanged } from '@/lib/drawer-store';
 import { PhoneLink } from '@/components/shared/PhoneLink';
 import { buildCallLink, buildWhatsAppLink } from '@/lib/phone';
@@ -56,17 +58,20 @@ export default function SponsorsPage() {
   }, []);
 
   const load = useCallback(async () => {
-    const [s, o, d] = await Promise.all([
+    const [s, o, d, m] = await Promise.all([
       supabase.from('sponsors').select('*').order('full_name'),
       supabase.from('special_occasions').select('*').eq('active', true),
-      // Each sponsor's total is calculated from their donation rows.
-      supabase.from('donations').select('sponsor_id, amount').not('sponsor_id', 'is', null),
+      // Each sponsor's total is calculated from their donation rows: as the donor, including what they gave
+      // as a linked monthly sponsor and for family members (20 Dec 2026, C22).
+      selectAll((from, to) => supabase.from('donations').select('*').or('sponsor_id.not.is.null,monthly_sponsor_id.not.is.null').order('id').range(from, to)),
+      // The All count also includes monthly sponsors with no regular sponsor record.
+      supabase.from('monthly_sponsors').select('id, status, sponsor_id, deleted_at'),
     ]);
     setSponsors((s.data || []) as Sponsor[]);
-    // The All count also includes monthly sponsors with no regular sponsor record.
-    supabase.from('monthly_sponsors').select('id, status, sponsor_id, deleted_at').then(({ data, error }) => { if (!error) setMonthlySponsors((data || []) as CountMonthly[]); });
+    const monthly = (m.error ? [] : m.data || []) as CountMonthly[];
+    if (!m.error) setMonthlySponsors(monthly);
     setOccasions((o.data || []) as SpecialOccasion[]);
-    setTotals(totalsBySponsor((d.data || []) as { sponsor_id: string; amount: number; donation_date: string }[]));
+    setTotals(totalsByDonor((d.data || []) as DonorDonation[], monthlyLinksOf(monthly)));
     setLoading(false);
   }, []);
   useEffect(() => { load(); }, [load]);

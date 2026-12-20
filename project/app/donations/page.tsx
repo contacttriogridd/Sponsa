@@ -29,6 +29,12 @@ import { MonthlyReportDownload } from '@/components/shared/MonthlyReportDownload
 import { MonthlyDuesList } from '@/components/monthly/MonthlyDuesList';
 import { sponsorMonthRows, unpaidForMonth } from '@/lib/monthly-dues';
 import { loadMonthlyDues, type MonthlyDuesData } from '@/lib/monthly-dues-store';
+import { NotGivenList } from '@/components/donations/NotGivenList';
+import { selectAll } from '@/lib/select-all';
+import { inReportMonth } from '@/lib/export';
+import { donorStats, monthlyLinksOf } from '@/lib/donors';
+import { monthName } from '@/lib/monthly-request';
+import { Label } from '@/components/ui/label';
 
 type Row = Donation & {
   sponsors?: { id: string; full_name: string; preferred_name: string | null; phone: string | null; whatsapp: string | null; email: string | null } | null;
@@ -53,24 +59,31 @@ export default function DonationsPage() {
 
   const load = useCallback(async () => {
     const sponsorCols = 'id, full_name, preferred_name, phone, whatsapp, email';
+    // Every row, page by page (C20): one request stops at 1000 rows and older months would be missing.
     const [d, l] = await Promise.all([
-      supabase.from('donations').select(`*, sponsors(${sponsorCols}), monthly_sponsors(id, name, phone)`).order('donation_date', { ascending: false }).order('created_at', { ascending: false }),
-      supabase.from('message_logs').select('*').eq('message_type', 'donation_thanks'),
+      selectAll((from, to) => supabase.from('donations').select(`*, sponsors(${sponsorCols}), monthly_sponsors(id, name, phone)`)
+        .order('donation_date', { ascending: false }).order('created_at', { ascending: false }).order('id').range(from, to)),
+      selectAll((from, to) => supabase.from('message_logs').select('*').eq('message_type', 'donation_thanks').order('id').range(from, to)),
     ]);
     // Before migration 00018 there is no monthly sponsor link to join.
     const donations = d.error
-      ? (await supabase.from('donations').select(`*, sponsors(${sponsorCols})`).order('donation_date', { ascending: false })).data
+      ? (await selectAll((from, to) => supabase.from('donations').select(`*, sponsors(${sponsorCols})`).order('donation_date', { ascending: false }).order('id').range(from, to))).data
       : d.data;
     setItems((donations || []) as Row[]);
     setLogs((l.error ? [] : l.data || []) as MessageLog[]);
     setLoading(false);
   }, []);
 
-  // 17 Dec 2026 (C11): this month's monthly dues, from the same calculation as the Monthly Sponsors page (lib/monthly-dues).
-  const dueMonth = `${todayIst().slice(0, 7)}-01`;
+  // 17 Dec 2026 (C11): the month's monthly dues, from the same calculation as the Monthly Sponsors page (lib/monthly-dues).
+  // 20 Dec 2026 (C13, C20): one month selector (default this month) for the list's month view, the
+  // "Sponsors who have not given" section, Dues and the report download, so they always show the same month.
+  const [dueMonth, setDueMonth] = useState(`${todayIst().slice(0, 7)}-01`);
   const [dues, setDues] = useState<MonthlyDuesData | null>(null);
   const loadDues = useCallback(() => { loadMonthlyDues(dueMonth).then(setDues).catch(() => setDues(null)); }, [dueMonth]);
-  const dueRows = useMemo(() => (dues ? unpaidForMonth(sponsorMonthRows(dues.sponsors, dues.payments, dues.donations, dues.events, dueMonth)) : []), [dues, dueMonth]);
+  const monthRows = useMemo(() => (dues ? sponsorMonthRows(dues.sponsors, dues.payments, dues.donations, dues.events, dueMonth) : []), [dues, dueMonth]);
+  // Sponsors with nothing given are in "Sponsors who have not given"; Dues keeps those who gave part of the amount.
+  const dueRows = useMemo(() => unpaidForMonth(monthRows).filter((r) => r.status === 'partly_paid'), [monthRows]);
+  const links = useMemo(() => monthlyLinksOf(dues?.sponsors || []), [dues]);
   const reload = useCallback(() => { load(); loadDues(); }, [load, loadDues]);
 
   useEffect(() => { reload(); }, [reload]);
@@ -82,9 +95,9 @@ export default function DonationsPage() {
     period === 'all'
     || (period === 'today' && date === today)
     || (period === 'week' && date > addDays(today, -7) && date <= today)
-    || (period === 'month' && date.slice(0, 7) === today.slice(0, 7))
+    || (period === 'month' && inReportMonth({ donation_date: date }, dueMonth))
     || (period === 'year' && date.slice(0, 4) === today.slice(0, 4))
-  ), [period, today]);
+  ), [period, today, dueMonth]);
 
   // Everything except the category filter: the chips show each category's share of this.
   const base = useMemo(() => items.filter((d) => {
@@ -99,6 +112,8 @@ export default function DonationsPage() {
   const filtered = category === 'all' ? base : base.filter((d) => categoryOf(d) === category);
   const total = sumDonations(filtered);
   const people = filtered.reduce((a, d) => a + Number(d.people_helped || 0), 0);
+  // 20 Dec 2026 (C22): sponsors given = distinct donors (one person giving for family members is one donor).
+  const stats = donorStats(filtered, links);
 
   /** Who to thank for a donation: the sponsor, or the monthly sponsor (not logged against a sponsor record). */
   const thanksTarget = (d: Row) => (d.monthly_sponsors
@@ -119,10 +134,14 @@ export default function DonationsPage() {
           </Button>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <Card className="p-4 text-center">
             <div className="text-xl font-bold">{formatCurrency(total)}</div>
             <div className="text-xs text-muted-foreground mt-1">{category === 'all' ? 'Total Amount' : `${category} total`} · {filtered.length} donation{filtered.length === 1 ? '' : 's'}</div>
+          </Card>
+          <Card className="p-4 text-center">
+            <div className="text-xl font-bold">{stats.donors.toLocaleString()}</div>
+            <div className="text-xs text-muted-foreground mt-1">Sponsors given · நன்கொடையாளர்கள் · {stats.donations} donation{stats.donations === 1 ? '' : 's'}</div>
           </Card>
           <Card className="p-4 text-center">
             <div className="text-xl font-bold">{people.toLocaleString()}</div>
@@ -132,14 +151,14 @@ export default function DonationsPage() {
 
         <Card className="p-3">
           <div className="text-sm font-medium mb-2">Monthly Donation Report</div>
-          <MonthlyReportDownload compact />
+          <MonthlyReportDownload compact month={dueMonth.slice(0, 7)} onMonthChange={(m) => { setDueMonth(`${m}-01`); setPeriod('month'); }} />
         </Card>
 
         <Card className="p-3 space-y-3">
           <div className="flex flex-col md:flex-row gap-3">
             <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by sponsor, occasion or receipt no..." className="flex-1" />
             <div className="flex flex-wrap gap-1">
-              {[['all', 'All'], ['today', 'Today'], ['week', 'This Week'], ['month', 'This Month'], ['year', 'This Year']].map(([key, label]) => (
+              {[['all', 'All'], ['today', 'Today'], ['week', 'This Week'], ['month', dueMonth.slice(0, 7) === today.slice(0, 7) ? 'This Month' : monthName(dueMonth, 'en')], ['year', 'This Year']].map(([key, label]) => (
                 <Button key={key} variant={period === key ? 'secondary' : 'ghost'} size="sm" onClick={() => setPeriod(key)}>{label}</Button>
               ))}
             </div>
@@ -232,7 +251,17 @@ export default function DonationsPage() {
           </div>
         )}
         </div>
-        <MonthlyDuesList rows={dueRows} month={dueMonth} onChanged={reload} className="lg:sticky lg:top-4" />
+        <div className="space-y-4 min-w-0">
+          <Card className="p-3 flex flex-wrap items-end gap-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="due-month">Month · மாதம்</Label>
+              <Input id="due-month" type="month" value={dueMonth.slice(0, 7)} className="w-44"
+                onChange={(e) => { if (/^\d{4}-\d{2}$/.test(e.target.value)) { setDueMonth(`${e.target.value}-01`); setPeriod('month'); } }} />
+            </div>
+          </Card>
+          <NotGivenList month={dueMonth} monthlyRows={monthRows} donations={items} links={links} onChanged={reload} />
+          <MonthlyDuesList rows={dueRows} month={dueMonth} onChanged={reload} />
+        </div>
         </div>
       </div>
 

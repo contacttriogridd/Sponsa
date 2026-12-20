@@ -5,6 +5,9 @@ import type { SpecialOccasion } from './types';
 
 type OccasionLike = Pick<SpecialOccasion, 'person_name' | 'relationship' | 'occasion_type' | 'occasion_date'>;
 
+/** An occasion saved without a date (20 Dec 2026, C19): reminders are off until a date is added. */
+export const DATE_NOT_SET = 'Date not set · தேதி குறிப்பிடப்படவில்லை';
+
 const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** Parses `YYYY-MM-DD` without the UTC shift `new Date(string)` applies. */
@@ -46,6 +49,7 @@ export function occasionRelation(o: OccasionLike, sponsorName: string): string |
  * e.g. "Passed away on 12 Nov 2008 · 18th year of remembrance".
  */
 export function occasionDateLine(o: OccasionLike, nextYear?: number): string {
+  if (!o.occasion_date) return DATE_NOT_SET;
   const { y, m, d } = parts(o.occasion_date);
   const date = `${d} ${MONTHS_SHORT[m - 1]} ${y}`;
   const years = nextYear ? nextYear - y : 0;

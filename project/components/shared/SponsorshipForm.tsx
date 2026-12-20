@@ -193,7 +193,7 @@ Warm regards,
         <div className="font-semibold">{sponsor.full_name}</div>
         {occasion && (
           <div className="text-sm text-muted-foreground">
-            {occasion.occasion_type} · {formatDateShort(occasion.occasion_date)}
+            {occasion.occasion_type} · {occasion.occasion_date ? formatDateShort(occasion.occasion_date) : 'Date not set · தேதி குறிப்பிடப்படவில்லை'}
           </div>
         )}
       </div>

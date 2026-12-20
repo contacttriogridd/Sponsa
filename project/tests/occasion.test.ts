@@ -92,17 +92,21 @@ test('old rows with no type key still work', () => {
   assert.equal(occasionKeyOf({ person_name: 'A', occasion_type: 'Death Anniversary' }), 'death_anniversary');
 });
 
-test('form rules: required fields, phone normalised, defaults to the sponsor', () => {
+test('form rules: nothing about the occasion is required (20 Dec 2026, C17), phone normalised, defaults to the sponsor', () => {
   const types = DEFAULT_OCCASION_TYPES;
   const family = types.find((t) => t.key === 'family_birthday');
   const sponsor = { name: 'Ravi Kumar', phone: '9876543210', dob: '1980-01-15' };
   const d = newDraft('family_birthday');
-  assert.match(validateDraft(d, family, sponsor)!, /date is required/);
+  // C17: an empty occasion row is allowed (partial data); it is saved without a date and reminders off.
+  assert.equal(validateDraft(d, family, sponsor), null);
+  const empty = draftToRow(d, family, 's', sponsor);
+  assert.equal(empty.occasion_date, null);
+  assert.equal((empty as { remind?: boolean }).remind, false);
   d.occasion_date = '2015-10-31';
-  assert.match(validateDraft(d, family, sponsor)!, /relationship is required/);
+  assert.equal(validateDraft(d, family, sponsor), null);
   d.relationship = 'Son';
-  assert.match(validateDraft(d, family, sponsor)!, /name is required/);
   d.person_name = 'Arun';
+  assert.equal('remind' in draftToRow(d, family, 's', sponsor), false, 'with a date the reminder setting is left as it is');
   assert.equal(validateDraft(d, family, sponsor), null);
   d.contact_phone = '123';
   assert.match(validateDraft(d, family, sponsor)!, /valid 10-digit/);
@@ -119,7 +123,9 @@ test('form rules: required fields, phone normalised, defaults to the sponsor', (
   assert.equal(ownRow.occasion_date, '1980-01-15');
   assert.equal(ownRow.relationship, 'Self');
   assert.equal(ownRow.person_name, 'Ravi Kumar');
-  assert.match(validateDraft(newDraft('self_birthday'), types[0], { name: 'R' })!, /date of birth/);
+  // No date of birth either: allowed (C17), saved as "Date not set".
+  assert.equal(validateDraft(newDraft('self_birthday'), types[0], { name: 'R' }), null);
+  assert.equal(draftToRow(newDraft('self_birthday'), types[0], 's', { name: 'R' }).occasion_date, null);
 });
 
 const today = '2026-10-31';

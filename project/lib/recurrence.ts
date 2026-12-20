@@ -137,7 +137,7 @@ const IST_MS = 330 * 60 * 1000;
 const todayIstDate = () => new Date(Date.now() + IST_MS).toISOString().slice(0, 10);
 
 export function occasionEvent(o: {
-  occasion_date: string; recurring_yearly: boolean; active?: boolean | null; recurrence?: Recurrence | null;
+  occasion_date: string | null; recurring_yearly: boolean; active?: boolean | null; recurrence?: Recurrence | null;
   weekdays?: number[] | null; day_of_month?: number | null; start_date?: string | null; end_date?: string | null;
   yearly_dates?: Record<string, string> | null;
 }, today: string = todayIstDate()): RecurringEvent {

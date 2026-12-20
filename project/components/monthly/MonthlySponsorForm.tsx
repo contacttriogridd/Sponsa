@@ -18,6 +18,10 @@ import { RAASIS, STARS, astroLabel, isValidCombination, padamNote, raasisOfStar,
 import { MONTHLY_STATUS_LABELS } from '@/lib/monthly-sponsors';
 import type { MonthlySponsor, MonthlySponsorStatus, PaymentMode } from '@/lib/types';
 import { PhoneInput, phoneForSave } from '@/components/shared/PhoneInput';
+import { Checkbox } from '@/components/ui/checkbox';
+import { standingStarRow, type OptInPlan } from '@/lib/opt-ins';
+import { loadOptInPlans, setStandingStarDay } from '@/lib/opt-ins-store';
+import { todayIst } from '@/lib/monthly-sponsors';
 
 interface SponsorOption { id: string; full_name: string }
 
@@ -56,6 +60,9 @@ export function MonthlySponsorForm({ sponsor, onSaved, onCancel }: MonthlySponso
   const [familyDrafts, setFamilyDrafts] = useState<FamilyMemberDraft[]>([]);
   const [confirmInvalid, setConfirmInvalid] = useState(false);
   const [events, setEvents] = useState<EventDraft[]>(() => eventDraftsFrom(sponsor));
+  // C15: "Give on star day" — the standing opt-in, changed per month from the dashboard card.
+  const [plans, setPlans] = useState<OptInPlan[]>([]);
+  const [starDay, setStarDay] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -63,6 +70,12 @@ export function MonthlySponsorForm({ sponsor, onSaved, onCancel }: MonthlySponso
       setSponsorOptions((data || []) as SponsorOption[]);
     })();
   }, []);
+
+  const sponsorId = sponsor?.id;
+  useEffect(() => {
+    if (!sponsorId) return;
+    loadOptInPlans().then((p) => { setPlans(p); setStarDay(standingStarRow(sponsorId, p)?.active === true); });
+  }, [sponsorId]);
 
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => {
     setForm((f) => ({ ...f, [key]: value }));
@@ -80,6 +93,12 @@ export function MonthlySponsorForm({ sponsor, onSaved, onCancel }: MonthlySponso
 
   const invalidCombo = !isValidCombination(form.raasi, form.star);
   const starOptions = form.raasi != null ? starsInRaasi(form.raasi) : STARS;
+
+  /** Save the star-day tick after the sponsor row is saved (a failure here does not undo the save). */
+  async function saveStarDay(id: string) {
+    if (starDay === (standingStarRow(id, plans)?.active === true)) return;
+    await setStandingStarDay(id, starDay, plans, todayIst());
+  }
 
   async function save() {
     if (!form.name.trim()) { setError('Name is required.'); return; }
@@ -118,6 +137,7 @@ export function MonthlySponsorForm({ sponsor, onSaved, onCancel }: MonthlySponso
         if (form.reminder_recurrence !== 'monthly' && created?.id) {
           await supabase.from('monthly_sponsors').update({ reminder_recurrence: form.reminder_recurrence }).eq('id', created.id);
         }
+        if (created?.id) await saveStarDay(created.id);
         setBusy(false); onSaved({ ...created, reminder_recurrence: form.reminder_recurrence } as MonthlySponsor); return;
       }
       if (rpcErr.code !== 'PGRST202' || familyDrafts.length > 0) {
@@ -150,6 +170,7 @@ export function MonthlySponsorForm({ sponsor, onSaved, onCancel }: MonthlySponso
     }
     setBusy(false);
     if (err) { setError('Unable to save. Please try again.'); return; }
+    if ((data as MonthlySponsor)?.id) await saveStarDay((data as MonthlySponsor).id);
     onSaved(data as MonthlySponsor);
   }
 
@@ -229,6 +250,13 @@ export function MonthlySponsorForm({ sponsor, onSaved, onCancel }: MonthlySponso
         <div className="space-y-1.5">
           <Label>Start date</Label>
           <DatePicker value={form.start_date} onChange={(v) => set('start_date', v)} fromYear={2000} toYear={new Date().getFullYear() + 1} />
+        </div>
+        <div className="sm:col-span-2 flex items-start gap-2">
+          <Checkbox id="ms-star-day" checked={starDay} onCheckedChange={(v) => setStarDay(v === true)} disabled={form.star == null && !starDay} />
+          <Label htmlFor="ms-star-day" className="font-normal leading-snug">
+            Give on star day · நட்சத்திர நாளில் நன்கொடை
+            <span className="block text-xs text-muted-foreground">{form.star == null ? 'Choose a Natchathiram first.' : 'Shown every month under "Star days this week"; change a single month from that card.'}</span>
+          </Label>
         </div>
         <div className="sm:col-span-2">
           <SponsorEventsPicker value={events} onChange={(v) => { setEvents(v); setError(''); }} monthlyAmount={form.monthly_amount} />

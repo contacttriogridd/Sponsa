@@ -15,7 +15,6 @@ export type DashboardSectionId =
   | 'dates-board'
   | 'stats'
   | 'sponsor-breakdown'
-  | 'unpaid-monthly'
   | 'upcoming-past'
   | 'follow-ups'
   | 'recent-donations'
@@ -39,8 +38,9 @@ export const DASHBOARD_SECTIONS: DashboardSection[] = [
   { id: 'dates-board', label: 'Sponsor dates', visible: true },
   { id: 'stats', label: 'Totals', visible: true },
   { id: 'sponsor-breakdown', label: 'Sponsors by category', visible: true },
-  { id: 'unpaid-monthly', label: 'Monthly sponsors not paid this month', visible: true },
-  { id: 'upcoming-past', label: 'Upcoming and past dates', visible: true, group: 'middle' },
+  // 20 Dec 2026 (C12): "Not paid this month" is not on the dashboard; it is Donations → Sponsors who have not given.
+  // 20 Dec 2026 (C14): the Past list is gone; this section shows upcoming dates only.
+  { id: 'upcoming-past', label: 'Upcoming dates', visible: true, group: 'middle' },
   // 16 Dec 2026 (C5, C6): hidden by default.
   { id: 'follow-ups', label: 'Follow-ups', visible: false, group: 'middle' },
   { id: 'recent-donations', label: 'Recent donations', visible: false, group: 'middle' },

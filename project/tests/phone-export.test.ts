@@ -106,33 +106,40 @@ const d = (over: Partial<ReportDonation>): ReportDonation => ({
 
 test('monthly report: every donation of the month, by donation date, with totals and a sponsor summary', () => {
   const donations = [
-    d({ donation_date: '2026-11-21', amount: 5000, sponsors: { full_name: 'Ravi', whatsapp: '98765 43210' } }),
-    d({ donation_date: '2026-11-03', amount: 1100, type: 'Food', sponsors: { full_name: 'Meena', phone: '09123456789' }, occasion_name: 'Birthday' }),
-    d({ donation_date: '2026-11-21', amount: '100000' as unknown as number, sponsors: { full_name: 'Anand' } }),
-    d({ donation_date: '2026-11-25', amount: 750, sponsor_type: 'monthly', monthly_sponsor_id: 'm1', monthly_sponsors: { name: 'Ravi', phone: '9876543210' } }),
+    d({ donation_date: '2026-11-21', amount: 5000, sponsor_id: 'r', sponsors: { full_name: 'Ravi', whatsapp: '98765 43210' } }),
+    d({ donation_date: '2026-11-03', amount: 1100, type: 'Food', sponsor_id: 'me', sponsors: { full_name: 'Meena', phone: '09123456789' }, occasion_name: 'Birthday', notes: 'Hall booked' }),
+    d({ donation_date: '2026-11-21', amount: '100000' as unknown as number, sponsor_id: 'an', sponsors: { full_name: 'Anand' } }),
+    // Ravi's monthly sponsor record is linked to his sponsor record: the same donor (C22).
+    d({ donation_date: '2026-11-25', amount: 750, sponsor_type: 'monthly', sponsor_id: null as unknown as string, monthly_sponsor_id: 'm1', monthly_sponsors: { name: 'Ravi', phone: '9876543210' } }),
     d({ donation_date: '2026-10-31', amount: 999, sponsors: { full_name: 'October' } }),
     d({ donation_date: '2026-12-01', amount: 999, sponsors: { full_name: 'December' } }),
   ];
   const logs = [{ message_type: 'donation_thanks', related_donation_id: donations[0].id, status: 'sent', sent_at: '2026-11-21T06:00:00Z', sent_by_name: 'Priya' }] as MessageLog[];
-  const r = buildMonthlyReport(donations, logs, '2026-11-01', 'Priya', new Date('2026-11-22T04:30:00Z'));
+  const r = buildMonthlyReport(donations, logs, '2026-11-01', 'Priya', new Date('2026-11-22T04:30:00Z'), new Map([['m1', 'r']]));
   assert.deepEqual(r.rows.map((x) => [x.sno, x.date, x.name, x.amount]), [
     [1, '2026-11-03', 'Meena', 1100], [2, '2026-11-21', 'Anand', 100000], [3, '2026-11-21', 'Ravi', 5000], [4, '2026-11-25', 'Ravi', 750],
   ]);
   assert.equal(r.total, 106850);
   assert.equal(r.count, 4);
+  assert.equal(r.donors, 3, 'distinct donors: Meena, Anand, Ravi (sponsor + linked monthly record)');
   assert.deepEqual([r.money, r.food], [105750, 1100]);
   assert.equal(r.rows[0].phone, '+91 91234 56789');
   assert.equal(r.rows[3].monthly, 'Yes');
   assert.deepEqual([r.rows[2].thanks, r.rows[2].thanksOn, r.rows[2].sentBy], ['Sent', '21-11-2026', 'Priya']);
-  assert.equal(r.rows[0].note, 'Birthday');
+  // C20 columns: donor, For, Event (occasion), event date; the note is the note only.
+  assert.deepEqual([r.rows[0].donor, r.rows[0].forLabel], ['Meena', 'Self']);
+  assert.match(r.rows[0].event, /Birthday/);
+  assert.equal(r.rows[0].note, 'Hall booked');
   assert.equal(r.subtitle, 'Monthly Donation Report – November 2026');
   assert.equal(r.generated, 'Generated on 22-11-2026 10:00 IST by Priya');
   assert.deepEqual(r.summary.map((s) => [s.name, s.count, s.amount]), [['Anand', 1, 100000], ['Ravi', 2, 5750], ['Meena', 1, 1100]]);
   assert.equal(reportFileName('2026-11-01', 'xlsx'), 'VP-Trust-Donations-2026-11.xlsx');
 
   const csv = buildCsv(monthlyReportCsvRows(r));
-  assert.ok(csv.includes('"1","03-11-2026","Meena","+91 91234 56789","Food","No","Birthday","1100"'));
-  assert.ok(csv.includes('"","","TOTAL","","","","","106850"'));
+  assert.ok(csv.includes('"1","Meena","Meena","Self","'), 'S.No, Sponsor, Donor, For');
+  assert.ok(csv.includes('"03-11-2026","1100","+91 91234 56789","Food","No","Hall booked"'), 'Donation date, Amount, Phone, Type, Monthly, Note');
+  assert.ok(csv.includes('"","","","","","","TOTAL","106850"'));
+  assert.ok(csv.includes('"","","","","","","Distinct donors","3"'));
   assert.ok(!csv.includes('₹1,') && !csv.includes('[object Object]'));
 });
 
@@ -155,16 +162,19 @@ test('xlsx: real dates and numbers, Indian ₹ format, frozen bold header, total
   assert.equal(ws.views[0].state, 'frozen');
   assert.equal(ws.getRow(5).font?.bold, true);
   const first = ws.getRow(6);
-  assert.ok(first.getCell(2).value instanceof Date);
-  assert.equal((first.getCell(2).value as Date).toISOString().slice(0, 10), '2026-11-03');
-  assert.equal(first.getCell(2).numFmt, 'dd-mm-yyyy');
+  // C20 columns: S.No, Sponsor, Donor, For, Event, Event date, Donation date, Amount, Phone, …
+  assert.equal(first.getCell(2).value, 'மீனா');
   assert.equal(first.getCell(3).value, 'மீனா');
-  assert.equal(first.getCell(4).value, '+91 91234 56789');
+  assert.equal(first.getCell(4).value, 'Self');
+  assert.ok(first.getCell(7).value instanceof Date);
+  assert.equal((first.getCell(7).value as Date).toISOString().slice(0, 10), '2026-11-03');
+  assert.equal(first.getCell(7).numFmt, 'dd-mm-yyyy');
+  assert.equal(first.getCell(9).value, '+91 91234 56789');
   assert.equal(first.getCell(8).value, 1100);
   assert.match(first.getCell(8).numFmt, /₹/);
-  assert.ok((ws.getColumn(2).width || 0) >= 11, 'date column wide enough (no #####)');
+  assert.ok((ws.getColumn(7).width || 0) >= 11, 'date column wide enough (no #####)');
   let total: number | null = null;
-  ws.eachRow((row) => { if (row.getCell(3).value === 'TOTAL') total = row.getCell(8).value as number; });
+  ws.eachRow((row) => { if (row.getCell(7).value === 'TOTAL') total = row.getCell(8).value as number; });
   assert.equal(total, 6100);
   const summary = wb.getWorksheet('Sponsor Summary')!;
   assert.deepEqual([summary.getCell('A2').value, summary.getCell('D2').value], ['Ravi', 5000]);

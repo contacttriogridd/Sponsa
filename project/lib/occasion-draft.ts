@@ -106,7 +106,7 @@ export function draftFromOccasion(o: SpecialOccasion, typeKey: string): Occasion
     relationship: isKnown ? rel : 'Other',
     relationship_other: isKnown ? '' : rel,
     person_name: o.person_name,
-    occasion_date: o.occasion_date,
+    occasion_date: o.occasion_date || '',
     occasion_name_en: o.occasion_name_en || '',
     occasion_name_ta: o.occasion_name_ta || '',
     contact_name: o.contact_name || '',
@@ -189,32 +189,15 @@ export function syncSelfBirthday(drafts: OccasionDraft[], prev: SponsorDefaults,
 
 const relationOf = (d: OccasionDraft) => (d.relationship === 'Other' ? d.relationship_other.trim() : d.relationship);
 
-/** First problem with a draft, or null. */
-export function validateDraft(d: OccasionDraft, type: OccasionTypeRow | undefined, sponsor: SponsorDefaults): string | null {
+/**
+ * First problem with a draft, or null. 20 Dec 2026 (C17 / C18): nothing about
+ * the occasion itself is required — date, type, relationship, names and
+ * contact may all be left empty and filled in later. The only check left is
+ * that a contact phone, when typed, is a valid number. (The sponsor's own
+ * contact details are checked by the sponsor form.)
+ */
+export function validateDraft(d: OccasionDraft, type: OccasionTypeRow | undefined, _sponsor: SponsorDefaults): string | null {
   const label = type?.name_en || 'Occasion';
-  const own = d.type_key === 'self_birthday';
-  const category = type?.category || 'other';
-  if (isStarBirthday(d)) {
-    if (d.tamil_month == null) return `${label}: choose the Tamil month.`;
-    if (d.star == null) return `${label}: choose the Natchathiram (star).`;
-    if (!Object.values(d.yearly_dates).some(Boolean)) return `${label}: calculate or enter at least one year's date.`;
-    return null;
-  }
-  if (category === 'remembrance' && d.date_mode === 'tamil') {
-    if (d.tamil_month == null) return `${label}: choose the Tamil month.`;
-    if (d.thithi == null) return `${label}: choose the thithi.`;
-    if (!Object.values(d.yearly_dates).some(Boolean)) return `${label}: calculate or enter at least one year's date.`;
-  } else if (!own && !d.occasion_date) return `${label}: the date is required.`;
-  if (own && !d.occasion_date && !sponsor.dob) return `${label}: enter the date of birth.`;
-  const needsRelation = d.type_key === 'family_birthday' || category === 'remembrance';
-  if (needsRelation && !relationOf(d)) return `${label}: the relationship is required.`;
-  if (d.relationship === 'Other' && !d.relationship_other.trim()) return `${label}: type the relationship.`;
-  if (type?.needs_person_name && !own && !d.person_name.trim()) return `${label}: the person's name is required.`;
-  if (category === 'other' && !d.occasion_name_en.trim() && !type?.key.match(/business_anniversary|achievement|celebration/) && type?.key === 'other') {
-    return `${label}: the occasion name is required.`;
-  }
-  const phone = d.contact_phone.trim() || sponsor.phone || '';
-  if (needsRelation && !phone) return `${label}: the contact phone is required.`;
   if (d.contact_phone.trim() && !normalizePhone(d.contact_phone)) return `${label}: Enter a valid 10-digit mobile number, or an international number with its country code (contact phone).`;
   return null;
 }
@@ -232,11 +215,13 @@ export function draftToRow(d: OccasionDraft, type: OccasionTypeRow | undefined, 
   const relationship = own ? 'Self' : relationOf(d) || 'Self';
   return {
     sponsor_id: sponsorId,
-    occasion_type_key: d.type_key,
+    occasion_type_key: d.type_key || null,
     occasion_type: LEGACY_TYPE[d.type_key] || CATEGORY_TYPE[category],
     person_name: own ? sponsor.name.trim() : d.person_name.trim() || sponsor.name.trim(),
     relationship,
-    occasion_date: date,
+    // No date (C19, migration 00039): saved empty with reminders off; shown as "Date not set".
+    occasion_date: date || null,
+    ...(date ? {} : { remind: false }),
     occasion_name_en: category === 'other' ? d.occasion_name_en.trim() || typeNameEn || null : null,
     occasion_name_ta: category === 'other' ? d.occasion_name_ta.trim() || (type?.key === 'other' ? '' : type?.name_ta) || null : null,
     contact_name: sameAsSponsor ? null : name,
@@ -249,7 +234,7 @@ export function draftToRow(d: OccasionDraft, type: OccasionTypeRow | undefined, 
     notes: d.notes.trim() || null,
     remind_days_before: d.remind_days_before,
     recurring_yearly: d.repeat.recurrence === 'yearly',
-    ...repeatRow(d.repeat, date),
+    ...repeatRow(d.repeat, date || null),
     active: d.active,
     is_auto_generated: false,
     // Star Birthday / Thithi memorial (migration 00028); plain occasions keep these empty.

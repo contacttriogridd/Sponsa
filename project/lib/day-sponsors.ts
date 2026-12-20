@@ -12,6 +12,7 @@
  */
 
 import { isEligibleOn, matchesEvent, sponsorEventsOf } from '@/lib/event-wishes';
+import { isOptedIn, monthOverride, type OptInPlan } from '@/lib/opt-ins';
 import type { ObservanceView } from '@/lib/observances';
 
 export type DayStatus = 'pending' | 'sent' | 'received';
@@ -40,16 +41,17 @@ type DaySponsor = {
 };
 
 /**
- * Who gives on this day: every active monthly sponsor on Amavasai and
- * Pournami; on other special days, those whose Monthly Event list or reminder
- * setting includes it. Sorted by name.
+ * Who gives on this day: the active monthly sponsors who opted in (20 Dec 2026,
+ * C16: no longer every sponsor on Amavasai / Pournami). Opted in = ticked in
+ * their Monthly Event list or reminder setting, unless a one-month change from
+ * the card (`plans`, lib/opt-ins) says otherwise. Sorted by name.
  */
-export function sponsorsForDay<S extends DaySponsor>(event: Pick<ObservanceView, 'event_key' | 'label' | 'on'>, sponsors: S[]): S[] {
+export function sponsorsForDay<S extends DaySponsor>(event: Pick<ObservanceView, 'event_key' | 'label' | 'on'>, sponsors: S[], plans: OptInPlan[] = []): S[] {
   return sponsors
     .filter((s) => !s.deleted_at && isEligibleOn(s, event.on))
-    .filter((s) => isLunarKey(event.event_key)
-      || s.reminder_recurrence === event.event_key
-      || sponsorEventsOf(s).some((x) => matchesEvent(x, event)))
+    .filter((s) => (monthOverride(s.id, event.event_key, event.on, plans)
+      ? isOptedIn(s, event.event_key, event.on, plans)
+      : s.reminder_recurrence === event.event_key || sponsorEventsOf(s).some((x) => matchesEvent(x, event))))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 

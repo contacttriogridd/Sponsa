@@ -256,7 +256,7 @@ export function MonthlySponsorDetailDrawer({ monthlyId }: { monthlyId: string })
                   <Stat label="Months paid" value={String(ledger.paid)} />
                   <Stat label="Months pending" value={String(ledger.pending)} />
                 </div>
-                <div className="rounded-xl border border-border overflow-hidden">
+                <div className="rounded-xl border border-border overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead className="bg-muted/50 text-xs text-muted-foreground">
                       <tr><th className="text-left font-medium p-2.5">Month</th><th className="text-right font-medium p-2.5">Amount</th><th className="text-left font-medium p-2.5">Status</th><th className="text-left font-medium p-2.5">Paid on</th></tr>

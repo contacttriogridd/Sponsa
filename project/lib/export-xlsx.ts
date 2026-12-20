@@ -1,5 +1,5 @@
 /** The Monthly Donation Report workbook (ExcelJS, loaded only when needed). No DOM, so it can be tested. */
-import { REPORT_COLUMNS, type MonthlyReport } from '@/lib/export';
+import { REPORT_COL, REPORT_COLUMNS, type MonthlyReport } from '@/lib/export';
 
 /** ₹ with Indian digit grouping (₹1,100 · ₹1,00,000), whatever the computer's locale. */
 export const INR_FORMAT = '[>=10000000]"₹"##\\,##\\,##\\,##0;[>=100000]"₹"##\\,##\\,##0;"₹"##,##0';
@@ -25,22 +25,23 @@ export async function monthlyReportXlsx(r: MonthlyReport): Promise<ArrayBuffer> 
   header.eachCell((c) => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEDE9FE' } }; c.border = { bottom: { style: 'thin' } }; });
 
   // Text columns stay text (so Excel never turns +91… into 9.19E+11).
-  ws.getColumn(4).numFmt = '@';
+  ws.getColumn(REPORT_COL.phone).numFmt = '@';
   if (!r.rows.length) {
     ws.addRow(['No donations recorded for this month']).font = { italic: true };
   } else {
     for (const x of r.rows) {
-      const row = ws.addRow([x.sno, asDate(x.date), x.name, x.phone, x.type, x.monthly, x.note, x.amount, x.thanks, x.thanksOn ? fromDdmmyyyy(x.thanksOn) : null, x.sentBy]);
-      row.getCell(2).numFmt = DATE_FORMAT;
-      row.getCell(8).numFmt = INR_FORMAT;
-      row.getCell(10).numFmt = DATE_FORMAT;
+      const row = ws.addRow([x.sno, x.name, x.donor, x.forLabel, x.event, x.eventDate ? asDate(x.eventDate) : null, asDate(x.date), x.amount, x.phone, x.type, x.monthly, x.note, x.thanks, x.thanksOn ? fromDdmmyyyy(x.thanksOn) : null, x.sentBy]);
+      row.getCell(REPORT_COL.eventDate).numFmt = DATE_FORMAT;
+      row.getCell(REPORT_COL.date).numFmt = DATE_FORMAT;
+      row.getCell(REPORT_COL.amount).numFmt = INR_FORMAT;
+      row.getCell(REPORT_COL.thanksOn).numFmt = DATE_FORMAT;
     }
     ws.addRow([]);
-    const totals: [string, number, boolean][] = [['TOTAL', r.total, true], ['Number of donations', r.count, false], ['Subtotal – Money', r.money, true], ['Subtotal – Food', r.food, true]];
+    const totals: [string, number, boolean][] = [['TOTAL', r.total, true], ['Number of donations', r.count, false], ['Distinct donors', r.donors, false], ['Subtotal – Money', r.money, true], ['Subtotal – Food', r.food, true]];
     for (const [label, value, money] of totals) {
-      const row = ws.addRow(['', '', label, '', '', '', '', value]);
+      const row = ws.addRow(['', '', '', '', '', '', label, value]);
       row.font = { bold: true };
-      if (money) row.getCell(8).numFmt = INR_FORMAT;
+      if (money) row.getCell(REPORT_COL.amount).numFmt = INR_FORMAT;
     }
   }
 
@@ -49,7 +50,7 @@ export async function monthlyReportXlsx(r: MonthlyReport): Promise<ArrayBuffer> 
   ws.eachRow((row, n) => {
     if (n < HEADER_ROW) return;
     row.eachCell((c, col) => {
-      const v = c.value instanceof Date ? 'dd-mm-yyyy' : typeof c.value === 'number' && col === 8 ? `₹${c.value.toLocaleString('en-IN')}` : String(c.value ?? '');
+      const v = c.value instanceof Date ? 'dd-mm-yyyy' : typeof c.value === 'number' && col === REPORT_COL.amount ? `₹${c.value.toLocaleString('en-IN')}` : String(c.value ?? '');
       widths[col - 1] = Math.max(widths[col - 1] || 0, v.length);
     });
   });

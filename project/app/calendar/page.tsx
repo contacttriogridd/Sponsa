@@ -11,6 +11,7 @@ import { monthlySponsorEvent, occasionEvent, occurrencesBetween, shiftDate, spon
 import { loadObservances } from '@/lib/observances-store';
 import { OBSERVANCE_META } from '@/lib/observances';
 import { sponsorsForDay } from '@/lib/day-sponsors';
+import { loadOptInPlans } from '@/lib/opt-ins-store';
 import { UpcomingObservancesCard } from '@/components/monthly/UpcomingObservancesCard';
 import { DatesBoard } from '@/components/dashboard/DatesBoard';
 import { loadReminderData, type ReminderData } from '@/lib/today-reminders-store';
@@ -66,9 +67,9 @@ export default function CalendarPage() {
       }));
       // Amavasai, Pournami and other special days (Star Calendar dates, moved / hidden by an admin), with sponsor counts.
       const activeMonthly = (m.error ? [] : m.data || []) as MonthlySponsor[];
-      const observances = await loadObservances(from, to).catch(() => []);
+      const [observances, plans] = await Promise.all([loadObservances(from, to).catch(() => []), loadOptInPlans()]);
       const special: CalendarEvent[] = observances.map((e) => {
-        const n = sponsorsForDay(e, activeMonthly).length;
+        const n = sponsorsForDay(e, activeMonthly, plans).length;
         return { date: e.on, title: `${OBSERVANCE_META[e.event_key].icon} ${OBSERVANCE_META[e.event_key].ta}${n ? ` · ${n}` : ''}`, type: 'other' as const };
       });
       setEvents([...special, ...occasionEvents, ...repeating, ...sponsorships, ...monthly, ...donationEvents]);

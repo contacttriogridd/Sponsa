@@ -14,13 +14,13 @@ function when(days: number): string {
   return days > 0 ? `In ${days} days` : `${-days} days ago`;
 }
 
-function Row({ item, muted }: { item: ReminderItem; muted?: boolean }) {
+function Row({ item }: { item: ReminderItem }) {
   const open = () => {
     if (item.sponsor) openSponsorDrawer(item.sponsor.id, { occasionId: item.occasionRecord?.id });
     else if (item.monthlySponsor) openMonthlySponsorDrawer(item.monthlySponsor.id);
   };
   return (
-    <button type="button" onClick={open} className={`w-full text-left flex items-center gap-3 p-3 rounded-xl border border-border hover:bg-muted/50 transition-colors ${muted ? 'opacity-70' : ''}`}>
+    <button type="button" onClick={open} className="w-full text-left flex items-center gap-3 p-3 rounded-xl border border-border hover:bg-muted/50 transition-colors">
       <span className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center text-lg shrink-0">{item.icon}</span>
       <span className="flex-1 min-w-0">
         <span className="block font-medium truncate">{item.occasion}</span>
@@ -34,10 +34,9 @@ function Row({ item, muted }: { item: ReminderItem; muted?: boolean }) {
   );
 }
 
-/** Upcoming and recently past reminders; today's are shown above in Today's Reminders. */
+/** Upcoming reminders; today's are shown above in Today's Reminders. No past list (20 Dec 2026, C14). */
 export function UpcomingPastCards({ items }: { items: ReminderItem[] }) {
   const upcoming = items.filter((i) => i.group === 'upcoming' && i.days <= UPCOMING_WINDOW);
-  const past = items.filter((i) => i.group === 'past' && i.days >= -7).sort((a, b) => b.days - a.days);
   return (
     <div className="space-y-6">
       <Card className="p-5">
@@ -51,16 +50,6 @@ export function UpcomingPastCards({ items }: { items: ReminderItem[] }) {
         <div className="space-y-3">
           {upcoming.slice(0, 5).map((i) => <Row key={i.key} item={i} />)}
           {upcoming.length === 0 && <div className="py-8 text-center text-muted-foreground">Nothing coming up.</div>}
-        </div>
-      </Card>
-      <Card className="p-5">
-        <div className="mb-5">
-          <h2 className="font-semibold">Past</h2>
-          <p className="text-sm text-muted-foreground mt-1">The last 7 days.</p>
-        </div>
-        <div className="space-y-3">
-          {past.slice(0, 5).map((i) => <Row key={i.key} item={i} muted />)}
-          {past.length === 0 && <div className="py-4 text-center text-muted-foreground">Nothing in the last 7 days.</div>}
         </div>
       </Card>
     </div>

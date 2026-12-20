@@ -15,6 +15,7 @@ import { addDays } from '@/lib/star-days';
 import { normalizePhone } from '@/lib/phone';
 import type { ObservanceView } from '@/lib/observances';
 import { sponsorsForDay } from '@/lib/day-sponsors';
+import type { OptInPlan } from '@/lib/opt-ins';
 
 export const DEFAULT_LUNAR_REMINDER_DAYS = 2;
 /** Day-of-month reminders appear this many days ahead ("this week"). */
@@ -165,14 +166,14 @@ type LunarSponsor = { id: string; name: string; status: string; start_date: stri
  * Calendar), each with the monthly sponsors linked to it. Sponsors show from
  * `lunarDays` before the date.
  */
-export function lunarDaysWithSponsors<S extends LunarSponsor>(sponsors: S[], events: ObservanceView[], today: string, lunarDays: number = DEFAULT_LUNAR_REMINDER_DAYS): LunarDay<S>[] {
+export function lunarDaysWithSponsors<S extends LunarSponsor>(sponsors: S[], events: ObservanceView[], today: string, lunarDays: number = DEFAULT_LUNAR_REMINDER_DAYS, plans: OptInPlan[] = []): LunarDay<S>[] {
   return events
     .filter((e) => (e.event_key === 'amavasai' || e.event_key === 'pournami') && !e.is_hidden && e.on >= today)
     .sort((a, b) => a.on.localeCompare(b.on))
     .map((event) => {
       const daysUntil = Math.round((Date.parse(`${event.on}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000);
-      // Every active monthly sponsor gives on every Amavasai and Pournami (lib/day-sponsors).
-      const linked = sponsorsForDay(event, sponsors);
+      // Only the sponsors opted in for that day's month (lib/day-sponsors, lib/opt-ins).
+      const linked = sponsorsForDay(event, sponsors, plans);
       return { event, sponsors: linked, inWindow: daysUntil <= Math.max(0, lunarDays), daysUntil };
     });
 }

@@ -11,6 +11,7 @@ import { occasionKeyOf } from '@/lib/occasion-details';
 import { draftFromOccasion, draftToRow, newDraft, validateDraft, type OccasionDraft } from '@/lib/occasion-draft';
 import { useOccasionTypes } from '@/lib/use-occasion-types';
 import type { SpecialOccasion } from '@/lib/types';
+import { DATE_NOT_SET } from '@/lib/occasion-text';
 
 interface OccasionFormProps {
   sponsorId: string;
@@ -43,7 +44,8 @@ export function OccasionForm({ sponsorId, occasion, defaultPersonName, sponsorPh
     const write = (row: Record<string, unknown>) => (occasion
       ? supabase.from('special_occasions').update({ ...row, is_auto_generated: occasion.is_auto_generated }).eq('id', occasion.id).select().single()
       : supabase.from('special_occasions').insert(row).select().single());
-    let { data, error: err } = await write({ ...base, remind, send_to_member: toMember });
+    // No date (C19): reminders stay off until a date is added.
+    let { data, error: err } = await write({ ...base, remind: remind && !!base.occasion_date, send_to_member: toMember });
     // Before migration 00038 these two columns do not exist yet.
     if (err?.code === 'PGRST204' && /(remind|send_to_member)/.test(err.message)) ({ data, error: err } = await write(base));
     setBusy(false);
@@ -63,6 +65,9 @@ export function OccasionForm({ sponsorId, occasion, defaultPersonName, sponsorPh
         <Switch id="remind" checked={remind} onCheckedChange={setRemind} />
         <Label htmlFor="remind" className="cursor-pointer">Remind every year · நினைவூட்டல்</Label>
       </div>
+      {remind && !draft.occasion_date && !Object.values(draft.yearly_dates).some(Boolean) && (draft.type_key !== 'self_birthday' || !sponsor.dob) && (
+        <p className="text-xs text-muted-foreground">{DATE_NOT_SET} — no reminder is sent until a date is added.</p>
+      )}
       {remind && (
         <div className="flex items-start gap-2">
           <Switch id="to-member" checked={toMember} onCheckedChange={setToMember} />

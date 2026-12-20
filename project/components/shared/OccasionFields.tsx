@@ -75,7 +75,7 @@ export function OccasionFields({ value, onChange, types, sponsor }: OccasionFiel
         {other && (
           <>
             <div className="space-y-1.5">
-              <Label>Occasion name (English){type?.key === 'other' && <span className="text-destructive"> *</span>}</Label>
+              <Label>Occasion name (English)</Label>
               <Input value={value.occasion_name_en} onChange={(e) => set({ occasion_name_en: e.target.value })} placeholder={type?.key === 'other' ? 'e.g. House warming' : type?.name_en} />
             </div>
             <div className="space-y-1.5">
@@ -86,7 +86,7 @@ export function OccasionFields({ value, onChange, types, sponsor }: OccasionFiel
         )}
         {!own && !other && (
           <div className="space-y-1.5">
-            <Label>{anniversary ? 'Whose anniversary' : 'Relationship'}{!anniversary && <span className="text-destructive"> *</span>}</Label>
+            <Label>{anniversary ? 'Whose anniversary' : 'Relationship'}</Label>
             <Select value={value.relationship || undefined} onValueChange={setRelationship}>
               <SelectTrigger><SelectValue placeholder="Select" /></SelectTrigger>
               <SelectContent>
@@ -97,7 +97,7 @@ export function OccasionFields({ value, onChange, types, sponsor }: OccasionFiel
         )}
         {value.relationship === 'Other' && !own && !other && (
           <div className="space-y-1.5">
-            <Label>Type the relationship <span className="text-destructive">*</span></Label>
+            <Label>Type the relationship</Label>
             <Input value={value.relationship_other} onChange={(e) => set({ relationship_other: e.target.value })} placeholder="e.g. Uncle" />
           </div>
         )}
@@ -105,14 +105,14 @@ export function OccasionFields({ value, onChange, types, sponsor }: OccasionFiel
           <div className="space-y-1.5">
             <Label>
               {star ? "Person's name (if not the sponsor)" : remembrance ? 'Name of the departed' : anniversary ? 'Couple names' : other ? 'Person name (optional)' : "Person's name"}
-              {type?.needs_person_name && <span className="text-destructive"> *</span>}
+              
             </Label>
             <Input value={value.person_name} onChange={(e) => set({ person_name: e.target.value })} placeholder={remembrance ? 'e.g. Muthusamy' : anniversary ? 'e.g. Ravi & Meena' : 'e.g. Arun'} />
           </div>
         )}
         {remembrance && (
           <div className="space-y-1.5 sm:col-span-2">
-            <Label>Remembered on <span className="text-destructive">*</span></Label>
+            <Label>Remembered on</Label>
             <div className="inline-flex rounded-lg border border-border p-0.5" role="group">
               {([['english', 'English date'], ['tamil', 'Tamil month + thithi']] as const).map(([mode, label]) => (
                 <button key={mode} type="button" aria-pressed={value.date_mode === mode} onClick={() => set({ date_mode: mode })}
@@ -123,7 +123,7 @@ export function OccasionFields({ value, onChange, types, sponsor }: OccasionFiel
         )}
         {(star || thithiMode) && (
           <div className="space-y-1.5">
-            <Label>Tamil month <span className="text-destructive">*</span></Label>
+            <Label>Tamil month</Label>
             <Select value={value.tamil_month != null ? String(value.tamil_month) : undefined} onValueChange={(v) => set({ tamil_month: Number(v) })}>
               <SelectTrigger><SelectValue placeholder="Select month" /></SelectTrigger>
               <SelectContent>
@@ -134,13 +134,13 @@ export function OccasionFields({ value, onChange, types, sponsor }: OccasionFiel
         )}
         {star && (
           <div className="space-y-1.5">
-            <Label htmlFor={`star-${value.localId}`}>Natchathiram (star) <span className="text-destructive">*</span></Label>
+            <Label htmlFor={`star-${value.localId}`}>Natchathiram (star)</Label>
             <AstroCombobox id={`star-${value.localId}`} items={STARS} all={STARS} value={value.star} onChange={(v) => set({ star: v })} placeholder="Select star" />
           </div>
         )}
         {thithiMode && (
           <div className="space-y-1.5">
-            <Label>Thithi <span className="text-destructive">*</span></Label>
+            <Label>Thithi</Label>
             <Select value={value.thithi != null ? String(value.thithi) : undefined} onValueChange={(v) => set({ thithi: Number(v) })}>
               <SelectTrigger><SelectValue placeholder="Select thithi" /></SelectTrigger>
               <SelectContent>
@@ -162,7 +162,7 @@ export function OccasionFields({ value, onChange, types, sponsor }: OccasionFiel
           <div className="space-y-1.5">
             <Label>
               {remembrance ? 'Date of passing' : anniversary ? 'Wedding date' : category === 'birthday' ? 'Date of birth' : 'Date'}
-              {!own && <span className="text-destructive"> *</span>}
+              
             </Label>
             <DatePicker value={value.occasion_date} onChange={(v) => set({ occasion_date: v })} placeholder={own && sponsor.dob ? 'Uses the date of birth above' : undefined} />
           </div>
@@ -178,7 +178,7 @@ export function OccasionFields({ value, onChange, types, sponsor }: OccasionFiel
         {!own && (
           <>
             <div className="space-y-1.5">
-              <Label>Contact person name{(family || remembrance) && <span className="text-destructive"> *</span>}</Label>
+              <Label>Contact person name</Label>
               <Input value={value.contact_name} onChange={(e) => set({ contact_name: e.target.value })} placeholder={sponsor.name || "Sponsor's name"} />
             </div>
             <div className="space-y-1.5">
@@ -192,7 +192,7 @@ export function OccasionFields({ value, onChange, types, sponsor }: OccasionFiel
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label>Contact phone / WhatsApp{(family || remembrance) && <span className="text-destructive"> *</span>}</Label>
+              <Label>Contact phone / WhatsApp</Label>
               <PhoneInput value={value.contact_phone} onChange={(v) => set({ contact_phone: v })} placeholder="Sponsor's number if empty" />
             </div>
             {!other && (

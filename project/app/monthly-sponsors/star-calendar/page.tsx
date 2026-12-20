@@ -30,6 +30,8 @@ import { PhoneLink } from '@/components/shared/PhoneLink';
 import { buildCallLink, displayPhone } from '@/lib/phone';
 import { AMOUNT_NOT_SET, AMOUNT_NOT_SET_EN, amountLabel } from '@/lib/amount';
 import { dayStatus, sponsorsForDay } from '@/lib/day-sponsors';
+import { loadOptInPlans } from '@/lib/opt-ins-store';
+import type { OptInPlan } from '@/lib/opt-ins';
 import { loadDayStatusData, type DayStatusData } from '@/lib/reminders-due-store';
 import { DaySponsorNames } from '@/components/shared/DaySponsorNames';
 
@@ -47,6 +49,8 @@ export default function StarCalendarPage() {
   const [year, setYear] = useState(Number(today.slice(0, 4)));
   const [month, setMonth] = useState(Number(today.slice(5, 7)) - 1);
   const [sponsors, setSponsors] = useState<MonthlySponsor[]>([]);
+  const [optPlans, setOptPlans] = useState<OptInPlan[]>([]);
+  useEffect(() => { loadOptInPlans().then(setOptPlans); }, []);
   const [monthRows, setMonthRows] = useState<StarCalendarDay[]>([]);
   const [upcoming, setUpcoming] = useState<UpcomingStarDay[]>([]);
   const [loading, setLoading] = useState(true);
@@ -263,7 +267,7 @@ export default function StarCalendarPage() {
                   <Card key={entry.item.id} className="px-4 py-3">
                     {(() => {
                       const ev = entry.item;
-                      const names = sponsorsForDay(ev, sponsors).map((sp) => ({
+                      const names = sponsorsForDay(ev, sponsors, optPlans).map((sp) => ({
                         id: sp.id, kind: 'monthly' as const, name: sp.name, amount: sp.monthly_amount,
                         status: dayStatus(sp.id, ev.on, ev.event_key, statusData.reminders, statusData.donations),
                       }));

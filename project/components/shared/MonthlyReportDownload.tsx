@@ -12,11 +12,12 @@ import { buildMonthlyReport, type ReportDonation } from '@/lib/export';
 import { downloadMonthlyReportCsv, downloadMonthlyReportXlsx } from '@/lib/export-download';
 import { todayIst } from '@/lib/monthly-sponsors';
 import type { MessageLog } from '@/lib/types';
+import { monthlyLinksOf, type MonthlyLinks } from '@/lib/donors';
 
 const PAGE = 1000;
 
 /** Every donation dated in the month (all pages, not just what is on screen), with sponsor names and phones. */
-async function loadMonth(month: string): Promise<{ donations: ReportDonation[]; logs: MessageLog[] }> {
+async function loadMonth(month: string): Promise<{ donations: ReportDonation[]; logs: MessageLog[]; links: MonthlyLinks }> {
   const [y, m] = month.split('-').map(Number);
   const last = `${month.slice(0, 8)}${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
   const donations: ReportDonation[] = [];
@@ -35,21 +36,26 @@ async function loadMonth(month: string): Promise<{ donations: ReportDonation[]; 
     const { data } = await supabase.from('message_logs').select('*').eq('message_type', 'donation_thanks').in('related_donation_id', ids.slice(i, i + 200));
     logs.push(...((data || []) as MessageLog[]));
   }
-  return { donations, logs };
+  // Monthly sponsors linked to a regular sponsor are the same donor (C22 distinct donors).
+  const { data: ms } = await supabase.from('monthly_sponsors').select('id, sponsor_id');
+  return { donations, logs, links: monthlyLinksOf((ms || []) as { id: string; sponsor_id: string | null }[]) };
 }
 
 /** "Monthly Donation Report": pick a month, download Excel (.xlsx) or an Excel-safe CSV. */
-export function MonthlyReportDownload({ compact = false }: { compact?: boolean }) {
+export function MonthlyReportDownload({ compact = false, month: shared, onMonthChange }: { compact?: boolean; month?: string; onMonthChange?: (month: string) => void }) {
   const { appUser } = useAuth();
-  const [month, setMonth] = useState(todayIst().slice(0, 7));
+  const [own, setOwn] = useState(todayIst().slice(0, 7));
+  // On the Donations page the month is shared with the list, so the download matches what is on screen (C20).
+  const month = shared ?? own;
+  const setMonth = (m: string) => { setOwn(m); if (/^\d{4}-\d{2}$/.test(m)) onMonthChange?.(m); };
   const [busy, setBusy] = useState<'xlsx' | 'csv' | null>(null);
 
   async function download(kind: 'xlsx' | 'csv') {
     if (!/^\d{4}-\d{2}$/.test(month)) { toast.error('Choose a month.'); return; }
     setBusy(kind);
     try {
-      const { donations, logs } = await loadMonth(`${month}-01`);
-      const report = buildMonthlyReport(donations, logs, `${month}-01`, appUser?.full_name || appUser?.email || '');
+      const { donations, logs, links } = await loadMonth(`${month}-01`);
+      const report = buildMonthlyReport(donations, logs, `${month}-01`, appUser?.full_name || appUser?.email || '', new Date(), links);
       if (kind === 'xlsx') await downloadMonthlyReportXlsx(report); else downloadMonthlyReportCsv(report);
       toast.success(`${report.count} donation${report.count === 1 ? '' : 's'} · total ₹${report.total.toLocaleString('en-IN')}`);
     } catch {

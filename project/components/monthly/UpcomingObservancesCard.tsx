@@ -17,6 +17,11 @@ import { endOfNextMonth } from '@/lib/reminders-due';
 import { loadDayStatusData, type DayStatusData } from '@/lib/reminders-due-store';
 import { DaySponsorNames, type DayName } from '@/components/shared/DaySponsorNames';
 import type { MonthlySponsor } from '@/lib/types';
+import type { OptInPlan } from '@/lib/opt-ins';
+import { loadOptInPlans } from '@/lib/opt-ins-store';
+import { OptInPicker } from '@/components/monthly/OptInPicker';
+import { Button } from '@/components/ui/button';
+import { UserPlus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 /**
@@ -32,6 +37,8 @@ export function UpcomingObservancesCard() {
   const [sponsors, setSponsors] = useState<MonthlySponsor[]>([]);
   const [lunarDays, setLunarDays] = useState(DEFAULT_LUNAR_REMINDER_DAYS);
   const [statusData, setStatusData] = useState<DayStatusData>({ reminders: [], donations: [] });
+  const [plans, setPlans] = useState<OptInPlan[]>([]);
+  const [picking, setPicking] = useState<ObservanceView | null>(null);
   const today = todayIst();
 
   const load = useCallback(() => {
@@ -39,6 +46,7 @@ export function UpcomingObservancesCard() {
     loadObservances(today, to).then(setItems);
     loadDayStatusData(today, to).then(setStatusData);
     supabase.from('monthly_sponsors').select('*').then(({ data }) => setSponsors((data || []) as MonthlySponsor[]));
+    loadOptInPlans().then(setPlans);
     supabase.from('organization_settings').select('*').limit(1).maybeSingle().then(({ data }) => {
       const n = (data as { lunar_reminder_days?: number | null } | null)?.lunar_reminder_days;
       setLunarDays(n ?? DEFAULT_LUNAR_REMINDER_DAYS);
@@ -48,15 +56,17 @@ export function UpcomingObservancesCard() {
   useDrawerDataChanged(load);
 
   const lunar = useMemo(
-    () => lunarDaysWithSponsors(sponsors, (items || []).filter((e) => e.on <= endOfNextMonth(today)), today, lunarDays),
-    [sponsors, items, today, lunarDays],
+    () => lunarDaysWithSponsors(sponsors, (items || []).filter((e) => e.on <= endOfNextMonth(today)), today, lunarDays, plans),
+    [sponsors, items, today, lunarDays, plans],
   );
   const others = useMemo(() => (items || []).filter((e) => e.event_key !== 'amavasai' && e.event_key !== 'pournami').slice(0, 3), [items]);
-  const namesFor = useCallback((event: ObservanceView): DayName[] => sponsorsForDay(event, sponsors).map((s) => ({
+  // 20 Dec 2026 (C16): only the sponsors opted in for that day; the count and the names come from this one list.
+  const namesFor = useCallback((event: ObservanceView): DayName[] => sponsorsForDay(event, sponsors, plans).map((s) => ({
     id: s.id, kind: 'monthly', name: s.name, amount: s.monthly_amount,
     status: dayStatus(s.id, event.on, event.event_key, statusData.reminders, statusData.donations),
-  })), [sponsors, statusData]);
+  })), [sponsors, statusData, plans]);
   const isAdmin = appUser?.role === 'admin';
+  const canEdit = isAdmin || appUser?.role === 'collector';
   const dayCard = (event: ObservanceView, daysUntil: number, highlight: boolean) => {
     const names = namesFor(event);
     const c = statusCounts(names.map((n) => n.status));
@@ -66,6 +76,11 @@ export function UpcomingObservancesCard() {
           <ObservanceChip item={event} isAdmin={isAdmin} onChanged={load} variant="row" />
           <span className="text-sm font-medium">{shortDay(event.on)}</span>
           <span className="text-xs text-muted-foreground ml-auto">{whenLabel(daysUntil)}</span>
+          {canEdit && (
+            <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setPicking(event)}>
+              <UserPlus className="h-3.5 w-3.5 mr-1" />Edit sponsors · மாற்று
+            </Button>
+          )}
         </div>
         {names.length > 0 && (
           <div className="mt-1 text-xs text-muted-foreground">
@@ -83,7 +98,7 @@ export function UpcomingObservancesCard() {
       <div className="flex items-center justify-between mb-4">
         <div>
           <h2 className="font-semibold">Amavasai &amp; Pournami</h2>
-          <p className="text-sm text-muted-foreground mt-1 break-words">அமாவாசை · பௌர்ணமி — every active monthly sponsor; highlighted {lunarDays} day{lunarDays === 1 ? '' : 's'} before.</p>
+          <p className="text-sm text-muted-foreground mt-1 break-words">அமாவாசை · பௌர்ணமி — monthly sponsors who opted in; highlighted {lunarDays} day{lunarDays === 1 ? '' : 's'} before.</p>
         </div>
         <Link href="/monthly-sponsors/star-calendar" className="text-sm text-primary hover:underline">Calendar</Link>
       </div>
@@ -113,6 +128,12 @@ export function UpcomingObservancesCard() {
             </div>
           )}
         </div>
+      )}
+      {picking && (
+        <OptInPicker open={!!picking} onOpenChange={(o) => { if (!o) setPicking(null); }}
+          title={`${OBSERVANCE_META[picking.event_key].short} · ${OBSERVANCE_META[picking.event_key].ta} — ${shortDay(picking.on)}`}
+          optKey={picking.event_key} date={picking.on} sponsors={sponsors} plans={plans}
+          onChanged={() => loadOptInPlans().then(setPlans)} />
       )}
     </Card>
   );

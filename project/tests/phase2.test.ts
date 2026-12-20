@@ -75,15 +75,14 @@ test('yearly dates: next one from a week ago, else the last', () => {
   assert.equal(occasionEvent({ occasion_date: '2020-01-01', recurring_yearly: true }, '2026-11-21').recurrence, 'yearly');
 });
 
-test('Star Birthday needs Tamil month, star and at least one date; saved with its yearly dates', () => {
+test('Star Birthday: Tamil month, star and dates are optional (C17); saved with its yearly dates', () => {
   const type = DEFAULT_OCCASION_TYPES.find((t) => t.key === 'star_birthday');
   const d = newDraft('star_birthday');
   const sponsor = { name: 'Ravi', phone: '9876543210' };
-  assert.match(validateDraft(d, type, sponsor)!, /Tamil month/);
+  assert.equal(validateDraft(d, type, sponsor), null, 'partial data is allowed');
+  assert.equal(draftToRow(d, type, 's1', sponsor).occasion_date, null, 'no dates yet: date not set');
   d.tamil_month = 7;
-  assert.match(validateDraft(d, type, sponsor)!, /star/);
   d.star = 2;
-  assert.match(validateDraft(d, type, sponsor)!, /date/);
   d.yearly_dates = { 2026: '2026-11-24', 2099: '2099-11-20' };
   assert.equal(validateDraft(d, type, sponsor), null);
   const row = draftToRow(d, type, 's1', sponsor);
@@ -98,7 +97,7 @@ test('Thithi memorial: Tamil month + thithi instead of an English date', () => {
   const type = DEFAULT_OCCASION_TYPES.find((t) => t.key === 'death_anniversary');
   const d = { ...newDraft('death_anniversary'), relationship: 'Father', person_name: 'Muthusamy', date_mode: 'tamil' as const };
   const sponsor = { name: 'Ravi', phone: '9876543210' };
-  assert.match(validateDraft(d, type, sponsor)!, /Tamil month/);
+  assert.equal(validateDraft(d, type, sponsor), null, 'C17: Tamil month and thithi are optional');
   d.tamil_month = 8; d.thithi = 29; d.yearly_dates = { 2026: '2027-01-07' };
   assert.equal(validateDraft(d, type, sponsor), null);
   const row = draftToRow(d, type, 's1', sponsor);

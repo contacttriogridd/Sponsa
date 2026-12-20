@@ -6,10 +6,12 @@ import { nextOccurrence, occasionEvent } from './recurrence';
  * Handles Feb 29 leap year birthdays by rolling to Feb 28 on non-leap years.
  */
 export function getNextOccurrence(
-  occasionDate: string | Date,
+  occasionDate: string | Date | null,
   recurring: boolean,
   from: Date = new Date()
 ): { date: Date; occurrenceYear: number } | null {
+  // No date set (C19): no next occurrence.
+  if (!occasionDate) return null;
   // A plain YYYY-MM-DD is that calendar day, not midnight UTC (which shifts the day in some timezones).
   const plain = typeof occasionDate === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(occasionDate) : null;
   const base = plain
@@ -132,6 +134,7 @@ export function getOccasionsOnDate(
     const sponsor = sponsorMap.get(occasion.sponsor_id);
     if (!sponsor) continue;
 
+    if (!occasion.occasion_date) continue; // date not set (C19)
     const occDate = new Date(occasion.occasion_date);
     if (occDate.getMonth() === date.getMonth() && occDate.getDate() === date.getDate()) {
       const next = getNextOccurrence(occasion.occasion_date, occasion.recurring_yearly, date);

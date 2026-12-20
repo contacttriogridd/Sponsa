@@ -88,7 +88,7 @@ export function buildReminderItems(src: ReminderSources, today: string): Reminde
     if (!o.active || !sponsor) continue;
     const event = occasionEvent(o, today);
     const isBirthday = o.occasion_type === 'Birthday';
-    if (isBirthday) birthdays.add(birthdayKey(o.person_name, o.occasion_date));
+    if (isBirthday && o.occasion_date) birthdays.add(birthdayKey(o.person_name, o.occasion_date));
     const contact = occasionContact(o, sponsor);
     const category = occasionCategory(o);
     for (const t of eventTimings(event, today)) {

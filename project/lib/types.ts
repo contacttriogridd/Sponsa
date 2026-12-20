@@ -130,7 +130,8 @@ export interface SpecialOccasion {
   person_name: string;
   relationship: string | null;
   occasion_type: string;
-  occasion_date: string;
+  /** Null when not set (20 Dec 2026, C19, migration 00039): saved with reminders off, shown as "Date not set". */
+  occasion_date: string | null;
   recurring_yearly: boolean;
   /** Repeat settings; added by migration 00015. */
   recurrence?: Recurrence | null;
