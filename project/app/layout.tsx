@@ -12,6 +12,8 @@ export const metadata: Metadata = {
   title: 'VP Trust | Compassionate Sponsorship Management',
   description: 'Manage sponsors, special occasions, food sponsorships, and donations with clarity.',
   themeColor: '#8173C9',
+  // Fit every screen; viewport-fit=cover allows the safe-area insets used by the mobile bottom nav. Zoom stays allowed.
+  viewport: 'width=device-width, initial-scale=1, viewport-fit=cover',
   appleWebApp: { capable: true, title: 'VP Trust', statusBarStyle: 'default' },
   icons: {
     icon: [{ url: '/brand/favicon-48.png', sizes: '48x48' }, { url: '/brand/icon-192.png', sizes: '192x192' }],

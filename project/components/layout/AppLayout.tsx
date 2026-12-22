@@ -85,7 +85,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
 
   if (loading || !appUser) {
     return (
-      <div className="flex h-screen items-center justify-center bg-background">
+      <div className="fixed inset-0 flex items-center justify-center bg-background">
         <div className="animate-pulse text-muted-foreground">Loading...</div>
       </div>
     );
@@ -179,9 +179,11 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="flex h-screen bg-background">
+    // Pinned to the window (not h-screen), so the page itself never scrolls past the app into a blank band.
+    // <main> is the only scroll container; the sidebar and header stay put.
+    <div className="fixed inset-0 flex bg-background">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex w-64 shrink-0 bg-card border-r border-border">
+      <aside className="hidden lg:flex w-64 shrink-0 min-h-0 bg-card border-r border-border">
         {SidebarContent}
       </aside>
 
@@ -196,7 +198,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       </Sheet>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0">
         {/* Topbar */}
         <header className="h-16 border-b border-border bg-card/80 backdrop-blur-sm flex items-center justify-between px-4 lg:px-6 shrink-0">
           <div className="flex items-center gap-3">
@@ -244,7 +246,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* Page Content */}
-        <main className="flex-1 overflow-y-auto scrollbar-thin pb-20 lg:pb-0">
+        <main className="flex-1 min-h-0 overflow-y-auto scrollbar-thin pb-[calc(5rem_+_env(safe-area-inset-bottom))] lg:pb-0">
           <div className="p-4 lg:p-6 max-w-7xl mx-auto animate-fade-in">
             {children}
           </div>
@@ -253,7 +255,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         <MessageConfirmHost />
 
         {/* Mobile Bottom Nav */}
-        <nav className="lg:hidden fixed bottom-0 left-0 right-0 h-16 bg-card border-t border-border flex items-center justify-around px-2 z-50">
+        <nav className="lg:hidden fixed bottom-0 left-0 right-0 h-[calc(4rem_+_env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] bg-card border-t border-border flex items-center justify-around px-2 z-50">
           {MOBILE_NAV.map((item) => {
             const active = pathname === item.href || pathname.startsWith(item.href + '/');
             return (
