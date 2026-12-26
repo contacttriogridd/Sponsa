@@ -120,7 +120,8 @@ test('C5 C6 F2 dashboard sections come from one config; Recent donations and Fol
   for (const id of ['recent-donations', 'follow-ups'] as const) assert.equal(isSectionVisible(id), false, id);
   const shown = dashboardRows().flat();
   assert.ok(!shown.includes('recent-donations') && !shown.includes('follow-ups'));
-  assert.ok(shown.includes('sponsor-breakdown') && shown.includes('observances'));
+  // 26 Dec 2026: Sponsors by category is no longer on the dashboard (still on the Sponsors page).
+  assert.ok(!shown.includes('sponsor-breakdown') && shown.includes('observances'));
   // Turning a section back on is a config change only; its data was never deleted.
   const flipped = DASHBOARD_SECTIONS.map((s) => (s.id === 'follow-ups' ? { ...s, visible: true } : s));
   assert.deepEqual(dashboardRows(flipped).find((r) => r.includes('follow-ups')), ['upcoming-past', 'follow-ups']);

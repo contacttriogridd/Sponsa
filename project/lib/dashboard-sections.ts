@@ -37,7 +37,8 @@ export const DASHBOARD_SECTIONS: DashboardSection[] = [
   // Monthly dues are in Donations → Dues and on the Monthly Sponsors page.
   { id: 'dates-board', label: 'Sponsor dates', visible: true },
   { id: 'stats', label: 'Totals', visible: true },
-  { id: 'sponsor-breakdown', label: 'Sponsors by category', visible: true },
+  // 26 Dec 2026: removed from the dashboard at the client's request; it stays on the Sponsors page.
+  { id: 'sponsor-breakdown', label: 'Sponsors by category', visible: false },
   // 20 Dec 2026 (C12): "Not paid this month" is not on the dashboard; it is Donations → Sponsors who have not given.
   // 20 Dec 2026 (C14): the Past list is gone; this section shows upcoming dates only.
   { id: 'upcoming-past', label: 'Upcoming dates', visible: true, group: 'middle' },
