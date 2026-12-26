@@ -65,7 +65,7 @@ export async function loadDuePanel(today: string): Promise<DuePanelData> {
   const [near, mine, { data: monthly }, { data: regular }, { data: org }] = await Promise.all([
     supabase.from('due_reminders').select('*').gte('due_date', addDays(today, -OVERDUE_WINDOW)).lte('due_date', addDays(today, 31)),
     supabase.from('due_reminders').select('status').gte('due_date', monthFrom).lte('due_date', endOfMonth(today)),
-    supabase.from('monthly_sponsors').select('*, sponsors(whatsapp, phone)'),
+    supabase.from('monthly_sponsors').select('*, sponsors!monthly_sponsors_sponsor_id_fkey(whatsapp, phone)'),
     supabase.from('sponsors').select('id, full_name, preferred_name, phone, whatsapp, status, sponsorship_amount'),
     supabase.from('organization_settings').select('*').limit(1).maybeSingle(),
   ]);
@@ -155,7 +155,7 @@ export interface DayTarget {
 /** The sponsor as a reminder contact (with the monthly sponsor row for the request message). */
 export async function loadContact(id: string, kind: 'monthly' | 'regular'): Promise<DueContactFull | null> {
   if (kind === 'monthly') {
-    const { data } = await supabase.from('monthly_sponsors').select('*, sponsors(whatsapp, phone)').eq('id', id).maybeSingle();
+    const { data } = await supabase.from('monthly_sponsors').select('*, sponsors!monthly_sponsors_sponsor_id_fkey(whatsapp, phone)').eq('id', id).maybeSingle();
     return data ? contactsFrom([data as MonthlyRow], [])[0] : null;
   }
   const { data } = await supabase.from('sponsors').select('id, full_name, preferred_name, phone, whatsapp, status, sponsorship_amount').eq('id', id).maybeSingle();

@@ -43,7 +43,7 @@ export async function loadMonthRequests(month: string): Promise<{ rows: RequestS
   const [y, m] = month.split('-').map(Number);
   const next = `${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, '0')}-01`;
   const [{ data: sponsors }, { data: reqs, error }, { data: dons }] = await Promise.all([
-    supabase.from('monthly_sponsors').select('*, sponsors(whatsapp, phone)').order('name'),
+    supabase.from('monthly_sponsors').select('*, sponsors!monthly_sponsors_sponsor_id_fkey(whatsapp, phone)').order('name'),
     supabase.from('monthly_sponsorship_requests').select('*').eq('year', y).eq('month', m),
     // Already donated: any donation recorded for the sponsor since the 1st.
     supabase.from('donations').select('monthly_sponsor_id').not('monthly_sponsor_id', 'is', null).gte('donation_date', monthStart(month)).lt('donation_date', next),

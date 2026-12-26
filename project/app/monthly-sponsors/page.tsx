@@ -65,6 +65,8 @@ export default function MonthlySponsorsPage() {
   const [filter, setFilter] = useState<'active' | 'paused' | 'stopped' | 'all'>('active');
   const [loading, setLoading] = useState(true);
   const [notReady, setNotReady] = useState(false);
+  /** Set when the list could not load for a reason other than a missing table. */
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Row | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [paying, setPaying] = useState<Row | null>(null);
@@ -101,8 +103,15 @@ export default function MonthlySponsorsPage() {
   const { canEdit } = useSponsorPermissions();
 
   const loadSponsors = useCallback(async () => {
-    const { data, error } = await supabase.from('monthly_sponsors').select('*, sponsors(full_name, whatsapp, phone)').order('created_at', { ascending: true }).order('name');
-    if (error) { setNotReady(true); setLoading(false); return; }
+    const { data, error } = await supabase.from('monthly_sponsors').select('*, sponsors!monthly_sponsors_sponsor_id_fkey(full_name, whatsapp, phone)').order('created_at', { ascending: true }).order('name');
+    if (error) {
+      // Only a missing table means migration 00011; anything else is shown as it is.
+      if (error.code === '42P01' || error.code === 'PGRST205' || /relation .*monthly_sponsors.* does not exist/i.test(error.message)) setNotReady(true);
+      else setLoadError(error.message);
+      setLoading(false);
+      return;
+    }
+    setLoadError(null);
     // Deleted sponsors with donation history are kept (deleted_at), but not listed.
     const rows = ((data || []) as Row[]).filter((r) => !r.deleted_at);
     setSponsors(rows);
@@ -215,6 +224,7 @@ export default function MonthlySponsorsPage() {
           </Card>
         ) : (
           <>
+            {loadError && <Card className="p-4 text-sm text-destructive break-words">Could not load monthly sponsors: {loadError}</Card>}
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-semibold">{monthLabel}</h2>
               <div className="flex items-center gap-1">

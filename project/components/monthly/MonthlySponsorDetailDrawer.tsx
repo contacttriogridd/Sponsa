@@ -62,7 +62,7 @@ export function MonthlySponsorDetailDrawer({ monthlyId }: { monthlyId: string })
 
   const load = useCallback(async () => {
     const [s, p, w] = await Promise.all([
-      supabase.from('monthly_sponsors').select('*, sponsors(full_name)').eq('id', monthlyId).maybeSingle(),
+      supabase.from('monthly_sponsors').select('*, sponsors!monthly_sponsors_sponsor_id_fkey(full_name)').eq('id', monthlyId).maybeSingle(),
       supabase.from('monthly_payments').select('*').eq('monthly_sponsor_id', monthlyId).order('month', { ascending: false }),
       supabase.from('monthly_wish_log').select('*').eq('monthly_sponsor_id', monthlyId).order('sent_at', { ascending: false }).limit(30),
     ]);

@@ -111,3 +111,11 @@ test('lists, dropdowns, counts and reminders skip deleted sponsors', () => {
   }
   assert.match(read('app/settings/recycle-bin/page.tsx'), /\.is\('moved_at', null\)/);
 });
+
+test('monthly_sponsors → sponsors embeds name the sponsor_id link (00040 added two more links, a bare embed is ambiguous)', () => {
+  for (const p of ['app/monthly-sponsors/page.tsx', 'components/monthly/MonthlySponsorDetailDrawer.tsx', 'lib/monthly-requests-store.ts', 'lib/reminders-due-store.ts']) {
+    const src = read(p);
+    assert.doesNotMatch(src, /from\('monthly_sponsors'\)\.select\('[^']*[^_!]sponsors\(/, p);
+    assert.match(src, /sponsors!monthly_sponsors_sponsor_id_fkey\(/, p);
+  }
+});
