@@ -28,7 +28,7 @@ export async function runReminderEngine(currentUserId: string): Promise<{ create
   const [{ data: org }, { data: occasions }, { data: sponsors }, { data: templates }] = await Promise.all([
     supabase.from('organization_settings').select('*').limit(1).maybeSingle(),
     supabase.from('special_occasions').select('*').eq('active', true),
-    supabase.from('sponsors').select('*').eq('status', 'active'),
+    supabase.from('sponsors').select('*').eq('status', 'active').is('deleted_at', null),
     supabase.from('message_templates').select('*').eq('is_approved', true),
   ]);
 

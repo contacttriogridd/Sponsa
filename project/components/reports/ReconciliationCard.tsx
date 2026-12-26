@@ -33,7 +33,7 @@ export function ReconciliationCard() {
     setBusy(true); setError('');
     try {
       const [s, m, d, fam, mfam] = await Promise.all([
-        selectAll((from, to) => supabase.from('sponsors').select('*').order('id').range(from, to)),
+        selectAll((from, to) => supabase.from('sponsors').select('*').is('deleted_at', null).order('id').range(from, to)),
         selectAll((from, to) => supabase.from('monthly_sponsors').select('*').order('id').range(from, to)),
         selectAll((from, to) => supabase.from('donations').select('*').order('id').range(from, to)),
         countRows('family_members'),

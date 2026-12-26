@@ -28,7 +28,7 @@ export default function CalendarPage() {
     (async () => {
       const [o, s, d, r, m] = await Promise.all([
         supabase.from('special_occasions').select('*'),
-        supabase.from('sponsors').select('*'),
+        supabase.from('sponsors').select('*').is('deleted_at', null),
         supabase.from('donations').select('*'),
         supabase.from('sponsorship_requests').select('*').in('recurrence', ['daily', 'weekly', 'monthly', 'yearly']),
         supabase.from('monthly_sponsors').select('*').eq('status', 'active'),

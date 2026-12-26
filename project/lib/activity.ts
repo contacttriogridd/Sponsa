@@ -19,7 +19,12 @@ export interface AuditEntry {
   entity_type: string | null;
   entity_id: string | null;
   summary: string | null;
-  details: { changed?: Record<string, { from: unknown; to: unknown }> } | null;
+  details: {
+    changed?: Record<string, { from: unknown; to: unknown }> | null;
+    /** Moves (migration 00040): the lists, the other record, what was carried / kept. */
+    from?: string; to?: string; target_id?: string; source_id?: string;
+    kept?: string[] | null; carried?: string[] | null; donations_kept?: number;
+  } | null;
   created_at: string;
 }
 
@@ -27,6 +32,8 @@ const FIELD_LABELS: Record<string, string> = {
   full_name: 'name', name: 'name', phone: 'phone', whatsapp: 'WhatsApp', monthly_amount: 'monthly amount', amount: 'amount',
   status: 'status', payment_day: 'payment day', deleted_at: 'deleted', donation_date: 'date', received: 'received',
   override_date: 'moved to', is_hidden: 'hidden', note: 'note', role: 'role', active: 'active', body: 'text',
+  occasion_type_key: 'category', occasion_type: 'event type', sponsor_category: 'category', reminder_recurrence: 'monthly reminder',
+  occasion_date: 'date', sponsorship_amount: 'amount', address: 'address', dob: 'date of birth',
 };
 
 const show = (v: unknown): string => {
@@ -51,6 +58,28 @@ export function activityLine(e: Pick<AuditEntry, 'user_name' | 'action' | 'entit
   const who = e.user_name || 'System';
   const what = tableLabel(e.entity_type);
   return `${who} ${e.action} ${what}${e.summary ? ` “${e.summary}”` : ''}`;
+}
+
+const LIST_NAMES: Record<string, string> = { sponsors: 'Sponsors', monthly_sponsors: 'Monthly Sponsors' };
+const listName = (t: string | undefined) => (t && LIST_NAMES[t]) || 'the other list';
+
+/**
+ * One line for a sponsor's History (26 Dec 2026): moves, deletes and restores in words,
+ * everything else as in the Activity log.
+ */
+export function historyLine(e: Pick<AuditEntry, 'user_name' | 'action' | 'entity_type' | 'summary' | 'details'>): string {
+  const who = e.user_name || 'System';
+  const name = e.summary ? ` “${e.summary}”` : '';
+  const d = e.details || {};
+  switch (e.action) {
+    case 'moved': return `${who} moved${name} from ${listName(d.from)} to ${listName(d.to)}`;
+    case 'moved in': return `${who} moved${name} here from ${listName(d.from)}`;
+    case 'moved back': return `${who} moved${name} back here from ${listName(d.from)}`;
+    case 'deleted': return d.donations_kept != null
+      ? `${who} deleted ${tableLabel(e.entity_type)}${name} (${d.donations_kept} donation${d.donations_kept === 1 ? '' : 's'} kept)`
+      : activityLine(e);
+    default: return activityLine(e);
+  }
 }
 
 export interface DeletedRecord {

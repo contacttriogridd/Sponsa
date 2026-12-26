@@ -20,12 +20,13 @@ import { OBSERVANCE_KEYS, OBSERVANCE_META, shortDay, type ObservanceKey, type Ob
 import { loadObservances } from '@/lib/observances-store';
 import { nextSponsorEvent, sponsorEventsOf } from '@/lib/event-wishes';
 import { cn } from '@/lib/utils';
-import { MoreVertical } from 'lucide-react';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { Checkbox } from '@/components/ui/checkbox';
+import { SponsorActionsMenu, useSponsorPermissions } from '@/components/shared/SponsorActionsMenu';
+import { BulkSponsorActions } from '@/components/shared/BulkSponsorActions';
+import { ACTION_LABELS } from '@/lib/sponsor-move';
 import { RecordDonationDialog, type DonationPreset } from '@/components/shared/RecordDonationDialog';
 import { Send as SendIcon } from 'lucide-react';
-import { useAuth } from '@/lib/auth-context';
 import { toast } from 'sonner';
 import { donationMonth, sumDonations } from '@/lib/donations';
 import type { Donation } from '@/lib/types';
@@ -73,7 +74,8 @@ export default function MonthlySponsorsPage() {
   const [events, setEvents] = useState<ObservanceView[]>([]);
   const [monthDonations, setMonthDonations] = useState<Donation[]>([]);
   const [recordFor, setRecordFor] = useState<DonationPreset | null>(null);
-  const [deletingSponsor, setDeletingSponsor] = useState<Row | null>(null);
+  // Ticked sponsors for the bulk bar (26 Dec 2026).
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [requesting, setRequesting] = useState<RequestStatus<RequestSponsor> | null>(null);
   const [sortKey, setSortKey] = useState<MonthlySortKey>('registered');
   const [dues, setDues] = useState<MonthlyDuesData | null>(null);
@@ -82,6 +84,9 @@ export default function MonthlySponsorsPage() {
   useEffect(() => {
     const saved = typeof window !== 'undefined' ? window.localStorage.getItem('monthly-sponsors-sort') : null;
     if (saved === 'name' || saved === 'registered' || saved === 'next_due') setSortKey(saved);
+    // ?open=<id>: arriving from a move on the sponsor page opens the moved person.
+    const open = new URLSearchParams(window.location.search).get('open');
+    if (open) openMonthlySponsorDrawer(open);
   }, []);
   function changeSort(k: MonthlySortKey) {
     setSortKey(k);
@@ -93,8 +98,7 @@ export default function MonthlySponsorsPage() {
     const row = rows.find((r) => r.sponsor.id === s.id);
     if (row) setRequesting(row); else toast.error(`${s.name} is not active, so no monthly request is sent.`);
   }
-  const { appUser } = useAuth();
-  const isAdmin = appUser?.role === 'admin';
+  const { canEdit } = useSponsorPermissions();
 
   const loadSponsors = useCallback(async () => {
     const { data, error } = await supabase.from('monthly_sponsors').select('*, sponsors(full_name, whatsapp, phone)').order('created_at', { ascending: true }).order('name');
@@ -164,18 +168,6 @@ export default function MonthlySponsorsPage() {
     loadSponsors();
   }
 
-  async function deleteSponsor(s: Row) {
-    const { data, error } = await supabase.rpc('delete_monthly_sponsor', { p_id: s.id });
-    if (error) {
-      toast.error(error.code === 'PGRST202' ? 'Deleting needs database migration 00027.' : /admin/i.test(error.message) ? 'Only an admin can delete monthly sponsors.' : 'Unable to delete. Please try again.');
-      return;
-    }
-    toast.success(data === 'archived'
-      ? `${s.name} was removed from the list. Their donations stay in Donations and every total.`
-      : `${s.name} was deleted.`);
-    loadSponsors(); loadPayments();
-  }
-
   const filtered = sortMonthlySponsors(sponsors, sortKey, { events, today }).filter((s) => {
     if (filter !== 'all' && s.status !== filter) return false;
     if (eventFilter !== 'all' && !sponsorEventsOf(s).some((e) => e.event_key === eventFilter)) return false;
@@ -183,6 +175,12 @@ export default function MonthlySponsorsPage() {
     const star = s.star != null ? `${STARS[s.star].ta} ${STARS[s.star].en}` : '';
     return matchesSponsorSearch(query, [s.name, star, ...(family.get(s.id) || []).map((m) => m.name)], [s.phone, s.sponsors?.whatsapp, s.sponsors?.phone]);
   });
+
+  const allTicked = filtered.length > 0 && filtered.every((s) => selected.has(s.id));
+  const someTicked = filtered.some((s) => selected.has(s.id));
+  function toggle(id: string, on: boolean) {
+    setSelected((prev) => { const next = new Set(prev); if (on) next.add(id); else next.delete(id); return next; });
+  }
 
   const monthLabel = new Date(`${month}T00:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
@@ -275,6 +273,17 @@ export default function MonthlySponsorsPage() {
               </div>
             </Card>
 
+            {canEdit && !loading && filtered.length > 0 && (
+              <label className="flex items-center gap-2 min-h-11 cursor-pointer text-sm w-fit">
+                <Checkbox className="h-5 w-5" checked={allTicked ? true : someTicked ? 'indeterminate' : false}
+                  onCheckedChange={(v) => setSelected(v === true ? new Set(filtered.map((s) => s.id)) : new Set())} aria-label="Select all monthly sponsors" />
+                {ACTION_LABELS.selectAll}
+              </label>
+            )}
+
+            <BulkSponsorActions kind="monthly" items={filtered.filter((s) => selected.has(s.id)).map((s) => ({ id: s.id, name: s.name }))}
+              onClear={() => setSelected(new Set())} onDone={() => { setSelected(new Set()); reloadAll(); }} />
+
             {loading ? (
               <div className="py-10 text-center text-muted-foreground">Loading monthly sponsors...</div>
             ) : (
@@ -289,6 +298,11 @@ export default function MonthlySponsorsPage() {
                     <Card key={s.id} className="p-4">
                       <div className="flex flex-col lg:flex-row lg:items-center gap-3">
                         <div className="flex items-start gap-3 flex-1 min-w-0">
+                          {canEdit && (
+                            <label className="-ml-1 h-11 w-8 flex items-center justify-center shrink-0 cursor-pointer">
+                              <Checkbox className="h-5 w-5" checked={selected.has(s.id)} onCheckedChange={(v) => toggle(s.id, v === true)} aria-label={`Select ${s.name}`} />
+                            </label>
+                          )}
                           <button type="button" aria-label={`Open ${s.name}`} onClick={() => openMonthlySponsorDrawer(s.id)} className="h-11 w-11 rounded-full bg-primary/10 flex items-center justify-center text-primary shrink-0">
                             <Star className="h-5 w-5" />
                           </button>
@@ -363,25 +377,13 @@ export default function MonthlySponsorsPage() {
                           <Button variant="ghost" size="icon" aria-label={`Edit ${s.name}`} onClick={() => { setEditing(s); setShowForm(true); }}>
                             <Edit className="h-4 w-4" />
                           </Button>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon" aria-label={`More actions for ${s.name}`}><MoreVertical className="h-4 w-4" /></Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem onClick={() => setRecordFor({ sponsorType: 'monthly', sponsorId: s.id, sponsorName: s.name, category: 'Monthly', occasionDate: month })}>Record Donation</DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => openRequest(s)}>Send monthly request</DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => { setEditing(s); setShowForm(true); }}>Edit</DropdownMenuItem>
-                              {s.status === 'active'
-                                ? <DropdownMenuItem onClick={() => setStatus(s, 'stopped')}>Mark Inactive</DropdownMenuItem>
-                                : <DropdownMenuItem onClick={() => setStatus(s, 'active')}>Mark Active</DropdownMenuItem>}
-                              {isAdmin && (
-                                <>
-                                  <DropdownMenuSeparator />
-                                  <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => setDeletingSponsor(s)}>Delete…</DropdownMenuItem>
-                                </>
-                              )}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
+                          <SponsorActionsMenu kind="monthly" id={s.id} name={s.name} onEdit={() => { setEditing(s); setShowForm(true); }} onChanged={() => reloadAll()}>
+                            <DropdownMenuItem className="min-h-11" onClick={() => setRecordFor({ sponsorType: 'monthly', sponsorId: s.id, sponsorName: s.name, category: 'Monthly', occasionDate: month })}>Record Donation · நன்கொடை பதிவு</DropdownMenuItem>
+                            <DropdownMenuItem className="min-h-11" onClick={() => openRequest(s)}>Send monthly request</DropdownMenuItem>
+                            {canEdit && (s.status === 'active'
+                              ? <DropdownMenuItem className="min-h-11" onClick={() => setStatus(s, 'stopped')}>Mark Inactive</DropdownMenuItem>
+                              : <DropdownMenuItem className="min-h-11" onClick={() => setStatus(s, 'active')}>Mark Active</DropdownMenuItem>)}
+                          </SponsorActionsMenu>
                         </div>
                       </div>
                     </Card>
@@ -423,16 +425,6 @@ export default function MonthlySponsorsPage() {
         <MonthlyRequestPreview row={requesting} month={monthStart(todayIst())} open={!!requesting} onOpenChange={(o) => !o && setRequesting(null)} />
 
         <RecordDonationDialog open={!!recordFor} onOpenChange={(o) => !o && setRecordFor(null)} preset={recordFor} onSaved={() => loadPayments()} />
-
-        <ConfirmDialog
-          open={!!deletingSponsor}
-          onOpenChange={(o) => !o && setDeletingSponsor(null)}
-          title={`Delete ${deletingSponsor?.name || 'monthly sponsor'}?`}
-          description="If this sponsor has donations, they are kept in Donations and every total, and the sponsor is only removed from this list. Otherwise the sponsor, their family members and payment months are deleted. This cannot be undone."
-          confirmLabel="Delete"
-          destructive
-          onConfirm={() => { if (deletingSponsor) deleteSponsor(deletingSponsor); setDeletingSponsor(null); }}
-        />
       </div>
     </AppLayout>
   );

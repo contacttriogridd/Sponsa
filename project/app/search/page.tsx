@@ -21,7 +21,7 @@ function SearchScreen() {
   useEffect(() => {
     (async () => {
       const [s, m, f, mf, d] = await Promise.all([
-        supabase.from('sponsors').select('id, full_name, preferred_name, phone, whatsapp, email, city, status'),
+        supabase.from('sponsors').select('id, full_name, preferred_name, phone, whatsapp, email, city, status').is('deleted_at', null),
         supabase.from('monthly_sponsors').select('*'),
         supabase.from('family_members').select('id, full_name, relationship, phone, sponsor_id'),
         supabase.from('monthly_family_members').select('id, name, relationship, monthly_sponsor_id'),

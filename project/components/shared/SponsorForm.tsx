@@ -1,7 +1,7 @@
 'use client';
 
 import { OccasionFields } from '@/components/shared/OccasionFields';
-import { TITLES, occasionCategory, occasionKeyOf } from '@/lib/occasion-details';
+import { TITLES, donationCategoryOfType, occasionCategory, occasionKeyOf } from '@/lib/occasion-details';
 import { draftFromOccasion, draftToRow, newDraft, selfBirthdayDraft, syncSelfBirthday, validateDraft, type OccasionDraft } from '@/lib/occasion-draft';
 import { useOccasionTypes } from '@/lib/use-occasion-types';
 import type { SpecialOccasion } from '@/lib/types';
@@ -25,6 +25,7 @@ import { CATEGORY_META, DONATION_CATEGORIES, PAYMENT_MODES, type DonationCategor
 import { cn } from '@/lib/utils';
 import { PhoneInput, phoneForSave } from '@/components/shared/PhoneInput';
 import { parseOptionalAmount } from '@/lib/amount';
+import { SponsorFamilySection } from '@/components/shared/SponsorFamilySection';
 
 /** The occasion type a category adds (Monthly and the one-time kinds have their own fields). */
 const CATEGORY_TYPE: Partial<Record<DonationCategory, string>> = {
@@ -33,14 +34,8 @@ const CATEGORY_TYPE: Partial<Record<DonationCategory, string>> = {
 };
 const ONE_TIME: DonationCategory[] = ['General', 'Annadhanam', 'Other'];
 
-/** Category an existing occasion belongs to. */
-function categoryOfType(typeKey: string, category: string | undefined): DonationCategory {
-  if (typeKey === 'star_birthday') return 'Star Birthday';
-  if (category === 'birthday') return 'Birthday';
-  if (category === 'anniversary') return 'Wedding Anniversary';
-  if (category === 'remembrance') return 'Memorial (Thithi)';
-  return 'Other';
-}
+/** Category an existing occasion belongs to (shared with Change category). */
+const categoryOfType = (typeKey: string, category: string | undefined): DonationCategory => donationCategoryOfType(typeKey, category);
 
 const lastDayOf = (month: string) => { const [y, m] = month.split('-').map(Number); return `${month}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`; };
 
@@ -203,7 +198,7 @@ export function SponsorForm({ sponsor, onSaved, onCancel }: SponsorFormProps) {
     if (name) conditions.push(`full_name.ilike.%${name}%`);
     if (conditions.length === 0) return [];
 
-    let query = supabase.from('sponsors').select('*').or(conditions.join(','));
+    let query = supabase.from('sponsors').select('*').is('deleted_at', null).or(conditions.join(','));
     if (isEdit) query = query.neq('id', sponsor!.id);
 
     const { data } = await query.limit(5);
@@ -586,6 +581,9 @@ export function SponsorForm({ sponsor, onSaved, onCancel }: SponsorFormProps) {
           </div>
         </div>
       </Card>
+
+      {/* Edit opens with the saved family members too (26 Dec 2026). */}
+      {isEdit && <SponsorFamilySection sponsorId={sponsor!.id} />}
 
       <Card className="p-5 space-y-4">
         <h3 className="font-semibold text-sm text-muted-foreground uppercase tracking-wide">Notes</h3>

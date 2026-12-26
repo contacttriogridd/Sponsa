@@ -21,7 +21,10 @@ import { addDays, starDaysFor, type StarDayOccurrence } from '@/lib/star-days';
 import { loadStarCalendar } from '@/lib/star-calendar-store';
 import { buildWhatsAppUrl } from '@/lib/whatsapp';
 import { whatsappNumber } from '@/lib/star-wish';
-import { notifyDrawerDataChanged, openSponsorDrawer, useDrawerDataChanged } from '@/lib/drawer-store';
+import { closeDrawer, notifyDrawerDataChanged, openSponsorDrawer, useDrawerDataChanged } from '@/lib/drawer-store';
+import { SponsorActionsMenu } from '@/components/shared/SponsorActionsMenu';
+import { SponsorHistory } from '@/components/shared/SponsorHistory';
+import { ACTION_LABELS } from '@/lib/sponsor-move';
 import { cn } from '@/lib/utils';
 import { OBSERVANCE_CHIP } from '@/components/monthly/ObservanceChip';
 import { OBSERVANCE_META, type ObservanceView } from '@/lib/observances';
@@ -142,6 +145,12 @@ export function MonthlySponsorDetailDrawer({ monthlyId }: { monthlyId: string })
                   </PhoneLink>
                 )}
                 <Button variant="outline" size="sm" onClick={() => setEditing(true)}><Edit className="h-4 w-4 mr-1.5" />Edit</Button>
+                <SponsorActionsMenu kind="monthly" id={sponsor.id} name={sponsor.name} onEdit={() => setEditing(true)}
+                  onChanged={(e) => {
+                    if (e.type === 'deleted') closeDrawer();
+                    else if (e.type === 'moved') openSponsorDrawer(e.result.id);
+                    else notifyDrawerDataChanged();
+                  }} />
               </div>
               <div className="mt-4">
                 <div className="text-xs text-muted-foreground mb-1.5">Status</div>
@@ -297,6 +306,10 @@ export function MonthlySponsorDetailDrawer({ monthlyId }: { monthlyId: string })
                   ))}
                   {wishes.length === 0 && <p className="text-sm text-muted-foreground">No wishes sent yet.</p>}
                 </div>
+              </Section>
+
+              <Section title={ACTION_LABELS.history}>
+                <SponsorHistory kind="monthly" id={sponsor.id} bare />
               </Section>
             </div>
           </div>

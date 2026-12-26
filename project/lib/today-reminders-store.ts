@@ -34,7 +34,7 @@ let cache: { at: number; today: string; promise: Promise<ReminderData> } | null 
 
 async function fetchData(today: string): Promise<ReminderData> {
   const [s, o, f, m, d, r, c, l, t, mf] = await Promise.all([
-    supabase.from('sponsors').select('*').eq('status', 'active'),
+    supabase.from('sponsors').select('*').eq('status', 'active').is('deleted_at', null),
     supabase.from('special_occasions').select('*').eq('active', true),
     supabase.from('family_members').select('*'),
     supabase.from('monthly_sponsors').select('*').eq('status', 'active'),

@@ -79,7 +79,7 @@ export default function FestivalWishesPage() {
       const [f, t, s, m, fam] = await Promise.all([
         supabase.from('festivals').select('*').eq('is_active', true).order('sort_order'),
         supabase.from('festival_templates').select('*'),
-        supabase.from('sponsors').select('id, full_name, preferred_name, phone, whatsapp').eq('status', 'active').order('full_name'),
+        supabase.from('sponsors').select('id, full_name, preferred_name, phone, whatsapp').eq('status', 'active').is('deleted_at', null).order('full_name'),
         supabase.from('monthly_sponsors').select('id, name, phone').eq('status', 'active').order('name'),
         supabase.from('monthly_family_members').select('monthly_sponsor_id, name').order('created_at'),
       ]);

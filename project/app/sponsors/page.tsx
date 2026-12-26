@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { openSponsorDrawer } from '@/lib/drawer-store';
-import { Plus, Search, Phone, MessageCircle, Mail, ChevronRight, UserRound, Trash2 } from 'lucide-react';
+import { Plus, Search, Phone, MessageCircle, Mail, ChevronRight, UserRound } from 'lucide-react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -12,8 +12,10 @@ import { Badge } from '@/components/ui/badge';
 import { supabase } from '@/lib/supabase/client';
 import type { SpecialOccasion, Sponsor } from '@/lib/types';
 import { formatCurrency } from '@/lib/constants';
-import { useAuth } from '@/lib/auth-context';
-import { DeleteSponsorDialog } from '@/components/shared/DeleteSponsorDialog';
+import { Checkbox } from '@/components/ui/checkbox';
+import { SponsorActionsMenu, useSponsorPermissions } from '@/components/shared/SponsorActionsMenu';
+import { BulkSponsorActions } from '@/components/shared/BulkSponsorActions';
+import { ACTION_LABELS } from '@/lib/sponsor-move';
 import { EVENT_LABELS, EVENT_TABS, byNext, eventsBySponsor, isEventTab, type EventTab, type SponsorEvent } from '@/lib/event-categories';
 import { unlinkedMonthly, type CountMonthly, type SponsorStatusFilter } from '@/lib/sponsor-totals';
 import { cn } from '@/lib/utils';
@@ -37,8 +39,9 @@ const TAB_CATEGORY: Record<EventTab, DonationCategory> = {
 const dayMonth = (d: Date) => d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 
 export default function SponsorsPage() {
-  const { appUser } = useAuth();
-  const [toDelete, setToDelete] = useState<Sponsor | null>(null);
+  const { canEdit } = useSponsorPermissions();
+  // Ticked sponsors for the bulk bar (26 Dec 2026).
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [sponsors, setSponsors] = useState<Sponsor[]>([]);
   const [occasions, setOccasions] = useState<SpecialOccasion[]>([]);
   const [query, setQuery] = useState('');
@@ -59,7 +62,7 @@ export default function SponsorsPage() {
 
   const load = useCallback(async () => {
     const [s, o, d, m] = await Promise.all([
-      supabase.from('sponsors').select('*').order('full_name'),
+      supabase.from('sponsors').select('*').is('deleted_at', null).order('full_name'),
       supabase.from('special_occasions').select('*').eq('active', true),
       // Each sponsor's total is calculated from their donation rows: as the donor, including what they gave
       // as a linked monthly sponsor and for family members (20 Dec 2026, C22).
@@ -95,7 +98,7 @@ export default function SponsorsPage() {
   const counts = useMemo(() => ({
     // Every sponsor record counts once: the sponsors shown + unlinked monthly sponsors (not while searching).
     ...categoryCounts(groups),
-    all: base.length + (query ? 0 : unlinkedMonthly(monthlySponsors, filter as SponsorStatusFilter).length),
+    all: base.length + (query ? 0 : unlinkedMonthly(monthlySponsors, filter as SponsorStatusFilter, new Set(sponsors.map((x) => x.id))).length),
   } as Record<string, number>), [groups, base, monthlySponsors, filter, query]);
 
   const rows: { sponsor: Sponsor; shown: SponsorEvent[] }[] = tab === 'all'
@@ -104,6 +107,12 @@ export default function SponsorsPage() {
       .map((s) => ({ sponsor: s, shown: (events.get(s.id) || []).filter((e) => e.category === tab) }))
       .filter((r) => r.shown.length > 0)
       .sort((a, b) => byNext(a.shown[0], b.shown[0]));
+
+  const allTicked = rows.length > 0 && rows.every((r) => selected.has(r.sponsor.id));
+  const someTicked = rows.some((r) => selected.has(r.sponsor.id));
+  function toggle(id: string, on: boolean) {
+    setSelected((prev) => { const next = new Set(prev); if (on) next.add(id); else next.delete(id); return next; });
+  }
 
   return (
     <AppLayout>
@@ -146,9 +155,19 @@ export default function SponsorsPage() {
           </div>
         </Card>
 
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
+          {canEdit && rows.length > 0 ? (
+            <label className="flex items-center gap-2 min-h-11 cursor-pointer text-sm">
+              <Checkbox className="h-5 w-5" checked={allTicked ? true : someTicked ? 'indeterminate' : false}
+                onCheckedChange={(v) => setSelected(v === true ? new Set(rows.map((r) => r.sponsor.id)) : new Set())} aria-label="Select all sponsors" />
+              {ACTION_LABELS.selectAll}
+            </label>
+          ) : <span />}
           <p className="text-sm text-muted-foreground">{rows.length} sponsors</p>
         </div>
+
+        <BulkSponsorActions kind="sponsor" items={rows.filter((r) => selected.has(r.sponsor.id)).map((r) => ({ id: r.sponsor.id, name: r.sponsor.full_name }))}
+          onClear={() => setSelected(new Set())} onDone={() => { setSelected(new Set()); load(); }} />
 
         {loading ? (
           <div className="py-10 text-center text-muted-foreground">Loading sponsors...</div>
@@ -157,6 +176,11 @@ export default function SponsorsPage() {
             {rows.map(({ sponsor: s, shown }) => (
               <Card key={s.id} className="p-4 hover:shadow-md transition-shadow">
                 <div className="flex items-center gap-3">
+                  {canEdit && (
+                    <label className="-ml-1 h-11 w-8 flex items-center justify-center shrink-0 cursor-pointer">
+                      <Checkbox className="h-5 w-5" checked={selected.has(s.id)} onCheckedChange={(v) => toggle(s.id, v === true)} aria-label={`Select ${s.full_name}`} />
+                    </label>
+                  )}
                   <button type="button" aria-label={`Open ${s.full_name}`} onClick={() => openSponsorDrawer(s.id)} className="h-11 w-11 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold shrink-0">
                     {s.full_name.split(' ').map((x) => x[0]).slice(0, 2).join('')}
                   </button>
@@ -187,11 +211,7 @@ export default function SponsorsPage() {
                     <div className="text-xs text-muted-foreground">donated</div>
                     <div className="text-[11px] text-muted-foreground mt-0.5" title="Sponsorship amount">{s.sponsorship_amount != null ? `Pledge ${amountLabel(s.sponsorship_amount)}` : 'Amount not set'}</div>
                   </div>
-                  {appUser?.role === 'admin' && (
-                    <Button variant="ghost" size="icon" aria-label={`Delete ${s.full_name}`} onClick={() => setToDelete(s)} className="text-muted-foreground hover:text-destructive hover:bg-destructive/10">
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  )}
+                  <SponsorActionsMenu kind="sponsor" id={s.id} name={s.full_name} onChanged={() => load()} />
                   <Link href={`/sponsors/${s.id}`}><Button variant="ghost" size="icon"><ChevronRight className="h-5 w-5" /></Button></Link>
                 </div>
               </Card>
@@ -206,7 +226,6 @@ export default function SponsorsPage() {
           </div>
         )}
       </div>
-      <DeleteSponsorDialog sponsor={toDelete} onOpenChange={(o) => { if (!o) setToDelete(null); }} onDeleted={(id) => setSponsors((prev) => prev.filter((x) => x.id !== id))} />
     </AppLayout>
   );
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Save, MessageCircle, Users, FileText, Settings2, CalendarDays, History, Trash2, Sparkles, HeartHandshake, Network } from 'lucide-react';
+import { Save, MessageCircle, Users, FileText, Settings2, CalendarDays, History, Trash2, Sparkles, HeartHandshake, Network, UserX } from 'lucide-react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { PushNotificationsCard } from '@/components/shared/PushNotificationsCard';
 import { DonationContactSettings } from '@/components/settings/DonationContactSettings';
@@ -143,6 +143,7 @@ export default function SettingsPage() {
     { href: '/settings/numbers', icon: Users, label: 'Numbers to fix', desc: 'Saved phone numbers that are not valid (admin)' },
     { href: '/settings/users', icon: Users, label: 'User Management', desc: 'Add and manage team members' },
     { href: '/settings/activity', icon: History, label: 'Activity log', desc: 'Who added, changed or deleted what, and when (admin)' },
+    { href: '/settings/deleted-sponsors', icon: UserX, label: 'Deleted sponsors · நீக்கப்பட்டவர்கள்', desc: 'Sponsors and Monthly Sponsors deleted from the lists; restore them (admin)' },
     { href: '/settings/recycle-bin', icon: Trash2, label: 'Recycle bin', desc: 'Restore deleted sponsors, family, occasions and donations (admin)' },
   ];
 

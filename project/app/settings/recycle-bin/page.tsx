@@ -29,7 +29,8 @@ export default function RecycleBinPage() {
   const load = useCallback(async () => {
     const [d, m] = await Promise.all([
       supabase.from('deleted_records').select('id, batch, table_name, record_id, label, deleted_at, deleted_by_name, restored_at').order('deleted_at', { ascending: false }).limit(1000),
-      supabase.from('monthly_sponsors').select('id, name, deleted_at, phone').not('deleted_at', 'is', null).order('deleted_at', { ascending: false }),
+      // Moved records (migration 00040) are not deleted: they live on in the other list.
+      supabase.from('monthly_sponsors').select('id, name, deleted_at, phone').not('deleted_at', 'is', null).is('moved_at', null).order('deleted_at', { ascending: false }),
     ]);
     if (d.error) setError(d.error.message);
     setRows((d.data || []) as DeletedRecord[]);

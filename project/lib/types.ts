@@ -88,6 +88,12 @@ export interface Sponsor {
   last_contact_date: string | null;
   total_donations: number;
   people_helped: number;
+  /** Soft delete or move (migration 00040): hidden from every list while set. */
+  deleted_at?: string | null;
+  deleted_by_name?: string | null;
+  /** Set when moved to Monthly Sponsors; moved_to_monthly_id is the record it became. */
+  moved_at?: string | null;
+  moved_to_monthly_id?: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -370,6 +376,10 @@ export interface MonthlySponsor {
   family_of?: { parentId: string; parentName: string; relationship: string; memberId: string } | null;
   /** Set when an admin deleted a sponsor who has donation history (migration 00027). */
   deleted_at?: string | null;
+  /** Migration 00040: who deleted it, and when / where it was moved to Sponsors. */
+  deleted_by_name?: string | null;
+  moved_at?: string | null;
+  moved_to_sponsor_id?: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;

@@ -24,7 +24,7 @@ export default function NewSponsorshipPage() {
 
   useEffect(() => {
     (async () => {
-      const { data } = await supabase.from('sponsors').select('*').eq('status', 'active').order('full_name');
+      const { data } = await supabase.from('sponsors').select('*').eq('status', 'active').is('deleted_at', null).order('full_name');
       setSponsors((data || []) as Sponsor[]);
       setLoading(false);
     })();

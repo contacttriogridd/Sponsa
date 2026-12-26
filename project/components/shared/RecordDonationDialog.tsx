@@ -66,7 +66,7 @@ export function RecordDonationDialog({ open, onOpenChange, preset, onSaved }: Pr
     setSponsorId(preset?.sponsorId || '');
     if (preset?.sponsorId) return;
     Promise.all([
-      supabase.from('sponsors').select('id, full_name, phone, whatsapp').eq('status', 'active').order('full_name'),
+      supabase.from('sponsors').select('id, full_name, phone, whatsapp').eq('status', 'active').is('deleted_at', null).order('full_name'),
       supabase.from('monthly_sponsors').select('id, name, phone, deleted_at').order('name'),
     ]).then(([s, m]) => {
       setRegular((s.data || []).map((x) => ({ id: x.id, name: x.full_name, phone: x.phone || x.whatsapp })));

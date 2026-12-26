@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
   if (existing?.length) return NextResponse.json({ skipped: 'Already sent today.' });
 
   const [s, o, f, m, d, r, mf] = await Promise.all([
-    supabase.from('sponsors').select('*').eq('status', 'active'),
+    supabase.from('sponsors').select('*').eq('status', 'active').is('deleted_at', null),
     supabase.from('special_occasions').select('*').eq('active', true),
     supabase.from('family_members').select('*'),
     supabase.from('monthly_sponsors').select('*').eq('status', 'active'),

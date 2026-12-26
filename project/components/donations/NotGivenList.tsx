@@ -49,7 +49,7 @@ export function NotGivenList({ month, monthlyRows, donations, links, onChanged, 
 
   const load = useCallback(async () => {
     const [s, o] = await Promise.all([
-      supabase.from('sponsors').select('*'),
+      supabase.from('sponsors').select('*').is('deleted_at', null),
       supabase.from('special_occasions').select('*'),
     ]);
     setSponsors((s.data || []) as Sponsor[]);

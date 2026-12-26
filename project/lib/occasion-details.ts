@@ -264,3 +264,12 @@ export function fillOccasionMessage(template: string, data: Record<string, strin
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
+
+/** The sponsor category (Add Sponsor form, lib/donations) an occasion type belongs to. */
+export function donationCategoryOfType(typeKey: string, category: string | undefined): 'Birthday' | 'Star Birthday' | 'Wedding Anniversary' | 'Memorial (Thithi)' | 'Other' {
+  if (typeKey === 'star_birthday') return 'Star Birthday';
+  if (category === 'birthday') return 'Birthday';
+  if (category === 'anniversary') return 'Wedding Anniversary';
+  if (category === 'remembrance') return 'Memorial (Thithi)';
+  return 'Other';
+}

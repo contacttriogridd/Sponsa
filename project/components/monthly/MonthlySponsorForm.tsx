@@ -66,7 +66,7 @@ export function MonthlySponsorForm({ sponsor, onSaved, onCancel }: MonthlySponso
 
   useEffect(() => {
     (async () => {
-      const { data } = await supabase.from('sponsors').select('id, full_name').order('full_name');
+      const { data } = await supabase.from('sponsors').select('id, full_name').is('deleted_at', null).order('full_name');
       setSponsorOptions((data || []) as SponsorOption[]);
     })();
   }, []);

@@ -20,13 +20,15 @@ interface OccasionFormProps {
   /** Sponsor's details for defaults; looked up if not given. */
   sponsorPhone?: string | null;
   sponsorDob?: string | null;
+  /** A new occasion starts with this type (Change category); default Family Member's Birthday. */
+  initialTypeKey?: string;
   onSaved: (occasion: SpecialOccasion) => void;
   onCancel: () => void;
 }
 
-export function OccasionForm({ sponsorId, occasion, defaultPersonName, sponsorPhone, sponsorDob, onSaved, onCancel }: OccasionFormProps) {
+export function OccasionForm({ sponsorId, occasion, defaultPersonName, sponsorPhone, sponsorDob, initialTypeKey, onSaved, onCancel }: OccasionFormProps) {
   const types = useOccasionTypes();
-  const [draft, setDraft] = useState<OccasionDraft>(() => (occasion ? draftFromOccasion(occasion, occasionKeyOf(occasion)) : newDraft('family_birthday')));
+  const [draft, setDraft] = useState<OccasionDraft>(() => (occasion ? draftFromOccasion(occasion, occasionKeyOf(occasion)) : newDraft(initialTypeKey || 'family_birthday')));
   // Migration 00038: reminders on/off, and send them to the family member's own number.
   const saved = occasion as (SpecialOccasion & { remind?: boolean; send_to_member?: boolean }) | undefined;
   const [remind, setRemind] = useState(saved?.remind !== false);

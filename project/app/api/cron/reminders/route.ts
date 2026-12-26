@@ -39,7 +39,7 @@ export async function GET(request: NextRequest) {
   const [{ data: org }, { data: occasions }, { data: sponsors }, { data: subs }] = await Promise.all([
     supabase.from('organization_settings').select('reminder_intervals').limit(1).maybeSingle(),
     supabase.from('special_occasions').select('*').eq('active', true),
-    supabase.from('sponsors').select('*').eq('status', 'active'),
+    supabase.from('sponsors').select('*').eq('status', 'active').is('deleted_at', null),
     supabase.from('push_subscriptions').select('id, endpoint, p256dh, auth, app_users!inner(active)').eq('app_users.active', true),
   ]);
 

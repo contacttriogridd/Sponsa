@@ -30,7 +30,9 @@ import { SponsorshipForm } from '@/components/shared/SponsorshipForm';
 import { Timeline } from '@/components/shared/Timeline';
 import type { TimelineEvent } from '@/components/shared/Timeline';
 import { buildWhatsAppUrl } from '@/lib/whatsapp';
-import { DeleteSponsorDialog } from '@/components/shared/DeleteSponsorDialog';
+import { SponsorActionsMenu } from '@/components/shared/SponsorActionsMenu';
+import { SponsorHistory } from '@/components/shared/SponsorHistory';
+import { ACTION_LABELS } from '@/lib/sponsor-move';
 import { DeleteRecordDialog, type DeletableRecord } from '@/components/shared/DeleteRecordDialog';
 import { useAuth } from '@/lib/auth-context';
 import { toast } from 'sonner';
@@ -49,7 +51,6 @@ export default function SponsorDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { appUser } = useAuth();
-  const [deleteOpen, setDeleteOpen] = useState(false);
 
   const [sponsor, setSponsor] = useState<Sponsor | null>(null);
   const [family, setFamily] = useState<FamilyMember[]>([]);
@@ -164,6 +165,7 @@ export default function SponsorDetailPage() {
   }
 
   const initials = sponsor.full_name.split(' ').map((x) => x[0]).slice(0, 2).join('').toUpperCase();
+  const hidden = !!sponsor.deleted_at;
 
   return (
     <AppLayout>
@@ -172,6 +174,16 @@ export default function SponsorDetailPage() {
         <Link href="/sponsors" className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="h-4 w-4" /> Sponsors
         </Link>
+
+        {hidden && (
+          <Card className="p-4 border-warning/40 bg-warning/5 text-sm">
+            {sponsor.moved_at ? (
+              <>Moved to Monthly Sponsors · மாத நன்கொடையாளராக மாற்றப்பட்டது ({formatDate(sponsor.moved_at)}). This page shows the earlier record; edit the person in Monthly Sponsors.</>
+            ) : (
+              <>Deleted · நீக்கப்பட்டது ({formatDate(sponsor.deleted_at!)}{sponsor.deleted_by_name ? ` by ${sponsor.deleted_by_name}` : ''}). An Admin can restore it from Settings → {ACTION_LABELS.deletedSponsors}.</>
+            )}
+          </Card>
+        )}
 
         {/* Header */}
         <Card className="p-5">
@@ -229,15 +241,16 @@ export default function SponsorDetailPage() {
                   : <><RotateCcw className="h-4 w-4 mr-1.5" />Restore</>
                 }
               </Button>
-              {appUser?.role === 'admin' && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setDeleteOpen(true)}
-                  className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                >
-                  <Trash2 className="h-4 w-4 mr-1.5" />Delete
-                </Button>
+              {!hidden && (
+                <SponsorActionsMenu
+                  kind="sponsor" id={sponsor.id} name={sponsor.full_name}
+                  onEdit={() => setDialog('edit')}
+                  onChanged={(e) => {
+                    if (e.type === 'deleted') router.push('/sponsors');
+                    else if (e.type === 'moved') router.push(`/monthly-sponsors?open=${e.result.id}`);
+                    else load();
+                  }}
+                />
               )}
             </div>
           </div>
@@ -285,6 +298,7 @@ export default function SponsorDetailPage() {
             <TabsTrigger value="reminders">Reminders</TabsTrigger>
             <TabsTrigger value="timeline">Timeline</TabsTrigger>
             <TabsTrigger value="messages">📨 Message History</TabsTrigger>
+            <TabsTrigger value="history">{ACTION_LABELS.history}</TabsTrigger>
           </TabsList>
 
           {/* Overview */}
@@ -521,6 +535,10 @@ export default function SponsorDetailPage() {
             <MessageHistory logs={messageLogs} />
           </TabsContent>
 
+          <TabsContent value="history" className="mt-4">
+            <SponsorHistory kind="sponsor" id={sponsor.id} />
+          </TabsContent>
+
           <TabsContent value="timeline" className="mt-4">
             <Card className="p-5">
               <Timeline events={timelineEvents} />
@@ -610,11 +628,6 @@ export default function SponsorDetailPage() {
         record={deletingRecord}
         onOpenChange={(open) => { if (!open) setDeletingRecord(null); }}
         onDeleted={() => load()}
-      />
-      <DeleteSponsorDialog
-        sponsor={deleteOpen ? sponsor : null}
-        onOpenChange={setDeleteOpen}
-        onDeleted={() => router.push('/sponsors')}
       />
     </AppLayout>
   );

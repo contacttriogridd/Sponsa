@@ -56,7 +56,7 @@ export default function ReportsPage() {
       const yearStart = `${today.slice(0, 4)}-01-01`;
 
       const [sponsors, donations, requests, monthly] = await Promise.all([
-        supabase.from('sponsors').select('id,status'),
+        supabase.from('sponsors').select('id,status').is('deleted_at', null),
         selectAll((from, to) => supabase.from('donations').select('*').order('id').range(from, to)),
         supabase.from('sponsorship_requests').select('status'),
         supabase.from('monthly_sponsors').select('id, sponsor_id'),
@@ -90,7 +90,7 @@ export default function ReportsPage() {
 
   // Explicit columns, dates as DD-MM-YYYY, amounts as plain numbers, phones as +91 text, UTF-8 BOM.
   async function exportSponsors() {
-    const { data } = await supabase.from('sponsors').select('*').order('full_name');
+    const { data } = await supabase.from('sponsors').select('*').is('deleted_at', null).order('full_name');
     // As the donor, including a linked monthly sponsor's donations (C22).
     const [{ data: dons }, { data: ms }] = await Promise.all([
       selectAll((from, to) => supabase.from('donations').select('*').or('sponsor_id.not.is.null,monthly_sponsor_id.not.is.null').order('id').range(from, to)),

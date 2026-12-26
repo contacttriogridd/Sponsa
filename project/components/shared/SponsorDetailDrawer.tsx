@@ -33,6 +33,9 @@ import type { Donation, Interaction, MonthlySponsor, SpecialOccasion, Sponsor, S
 import { PhoneLink } from '@/components/shared/PhoneLink';
 import { buildCallLink, displayPhone } from '@/lib/phone';
 import { amountLabel } from '@/lib/amount';
+import { SponsorActionsMenu } from '@/components/shared/SponsorActionsMenu';
+import { SponsorHistory } from '@/components/shared/SponsorHistory';
+import { ACTION_LABELS } from '@/lib/sponsor-move';
 
 interface ReminderRow {
   id: string;
@@ -242,6 +245,12 @@ export function SponsorDetailDrawer({ sponsorId, occasionId, open }: { sponsorId
                 <Link href={`/sponsors/${s.id}`} onClick={() => closeDrawer()}>
                   <Button variant="ghost" size="sm"><ExternalLink className="h-4 w-4 mr-1.5" />Full profile</Button>
                 </Link>
+                <SponsorActionsMenu kind="sponsor" id={s.id} name={s.full_name} onEdit={() => setDialog('edit')}
+                  onChanged={(e) => {
+                    if (e.type === 'deleted') closeDrawer();
+                    else if (e.type === 'moved') openMonthlySponsorDrawer(e.result.id);
+                    else notifyDrawerDataChanged();
+                  }} />
               </div>
             </div>
 
@@ -351,6 +360,10 @@ export function SponsorDetailDrawer({ sponsorId, occasionId, open }: { sponsorId
                   ))}
                   {activity.length === 0 && <p className="text-sm text-muted-foreground">Nothing logged yet.</p>}
                 </div>
+              </Section>
+
+              <Section title={ACTION_LABELS.history}>
+                <SponsorHistory kind="sponsor" id={s.id} bare />
               </Section>
             </div>
           </div>
