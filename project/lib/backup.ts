@@ -10,7 +10,7 @@ export const BACKUP_TABLES = [
   'monthly_sponsors', 'monthly_family_members', 'monthly_payments',
   'donations', 'sponsorship_requests', 'sponsorship_reminders',
   'monthly_sponsorship_requests', 'monthly_due_reminders', 'sponsorship_plans', 'due_reminders', 'reminders', 'tasks', 'interactions',
-  'message_templates', 'event_wish_templates', 'festivals', 'festival_templates',
+  'message_templates', 'event_wish_templates', 'festivals', 'festival_templates', 'festival_dates', 'festival_opt_outs',
   'monthly_observances', 'organization_settings', 'message_logs', 'notifications',
 ] as const;
 

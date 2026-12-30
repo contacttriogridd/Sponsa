@@ -27,6 +27,7 @@ import { TodayReminders } from '@/components/dashboard/TodayReminders';
 import { UpcomingPastCards } from '@/components/dashboard/UpcomingPastCards';
 import { loadReminderData, useLiveRefresh, type ReminderData } from '@/lib/today-reminders-store';
 import { MonthlyRequestsCard } from '@/components/dashboard/MonthlyRequestsCard';
+import { FestivalDueCard } from '@/components/dashboard/FestivalDueCard';
 import { CalendarCoverageWarning } from '@/components/settings/CalendarCoverageWarning';
 import { dashboardRows, type DashboardSectionId } from '@/lib/dashboard-sections';
 import { peopleByCategory } from '@/lib/sponsor-categories';
@@ -56,6 +57,7 @@ export default function DashboardPage() {
     'calendar-warning': () => <CalendarCoverageWarning />,
     'today-reminders': () => <TodayReminders data={reminders} onChanged={load} />,
     'monthly-requests': () => <MonthlyRequestsCard />,
+    'festival-due': () => <FestivalDueCard />,
     'reminders-due-card': () => <RemindersDueCard />,
     'dates-board': () => <DatesBoard items={reminders?.items||[]} />,
     'stats': () => <div className="grid grid-cols-2 xl:grid-cols-5 gap-3 lg:gap-4"><StatCard label="Total Sponsors" value={sponsorTotal(sponsors, monthlySponsors, 'active', listed)} icon={Users} iconColor="text-primary" /><StatCard label="Special Days This Week" value={thisWeekCount} icon={CalendarDays} iconColor="text-warning" /><StatCard label="Pending Follow-ups" value={tasks.length} icon={Bell} iconColor="text-destructive" /><StatCard label="Total Donations" value={formatCurrency(totalDonations)} icon={Gift} iconColor="text-success" trend={`This month ${formatCurrency(monthTotal)}`} /><StatCard label="People Helped" value={people} icon={HandHeart} iconColor="text-primary" /></div>,

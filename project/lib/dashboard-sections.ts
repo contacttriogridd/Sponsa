@@ -11,6 +11,7 @@ export type DashboardSectionId =
   | 'calendar-warning'
   | 'today-reminders'
   | 'monthly-requests'
+  | 'festival-due'
   | 'reminders-due-card'
   | 'dates-board'
   | 'stats'
@@ -32,6 +33,8 @@ export const DASHBOARD_SECTIONS: DashboardSection[] = [
   { id: 'calendar-warning', label: 'Calendar coverage warning', visible: true },
   { id: 'today-reminders', label: "Today's reminders", visible: true },
   { id: 'monthly-requests', label: 'Monthly sponsorship requests (1st–3rd)', visible: true },
+  // 30 Dec 2026: the next festival, from 3 days before, with "Send wishes".
+  { id: 'festival-due', label: 'Festival wishes due', visible: true },
   { id: 'reminders-due-card', label: 'Reminders due today', visible: true },
   // 16–17 Dec 2026 (C4, C11): Reminders Due (Overdue, "Send all due") is not on the dashboard at all.
   // Monthly dues are in Donations → Dues and on the Monthly Sponsors page.
