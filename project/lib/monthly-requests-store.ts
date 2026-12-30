@@ -54,6 +54,10 @@ export async function loadMonthRequests(month: string): Promise<{ rows: RequestS
 
 type By = { id?: string | null; name?: string | null };
 
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "Jan 2027" from YYYY-MM(-DD). */
+const requestMonthLabel = (month: string) => `${MONTH_NAMES[Number(month.slice(5, 7)) - 1] || ''} ${month.slice(0, 4)}`.trim();
+
 /**
  * Opened in WhatsApp (or SMS): the month's row becomes "opened" unless it was
  * already sent. Logged like every message, so the Sponsorships record and the
@@ -71,7 +75,8 @@ export async function markRequestOpened(s: RequestSponsorLite, month: string, ch
       sponsorId: s.sponsor_id || null, sponsorName: s.name, sponsorPhone: phone, monthlySponsorId: s.id, sponsorCategory: 'monthly',
       messageType: 'sponsorship_request', typeLabel: `Monthly Sponsorship Request – ${month.slice(0, 7)}`, relatedEventId: `mspay:${s.id}`,
       occurrenceDate: requestDueDate(s, month), messageText: message, recipient: 'sponsor', recipientPhone: whatsappNumber(phone),
-      channel: channel === 'sms' ? 'sms' : 'whatsapp_link', status: 'opened', language, by,
+      channel: channel === 'sms' ? 'sms' : 'whatsapp_link', status: 'opened', language,
+      alert: { kind: 'sponsorship_request', label: `Monthly Sponsorship Request – ${requestMonthLabel(month)}` }, by,
     });
   }
   notifyDrawerDataChanged();

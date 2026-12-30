@@ -9,8 +9,10 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/lib/auth-context';
 import { getTodayIST } from '@/lib/dateHelpers';
-import { logMessage, markAdminNotified, sendViaApi } from '@/lib/message-service';
-import { buildAdminNotification, messagingSettingsFrom, type MessagingSettings } from '@/lib/messaging';
+import { logMessage, sendViaApi } from '@/lib/message-service';
+import { messagingSettingsFrom, type MessagingSettings } from '@/lib/messaging';
+import { resendAdminAlert, subscribeAdminAlerts } from '@/lib/admin-alert-client';
+import type { AdminAlertInfo } from '@/lib/admin-alert';
 import { INVALID_PHONE_MESSAGE, displayPhone, phoneProblem, whatsappNumber } from '@/lib/phone';
 import { PhoneLink, warnInvalidPhone } from '@/components/shared/PhoneLink';
 import { loadWishContext } from '@/lib/star-wish';
@@ -39,8 +41,10 @@ export interface SendMessageDialogProps {
   sendLabel?: string;
   occasionId?: string | null;
   occasionType?: string | null;
-  /** e.g. "Arun's Birthday (Son of Ravi Kumar)", for the admin message. */
+  /** e.g. "Arun's Birthday (Son of Ravi Kumar)", shown above the message. */
   occasionTitle?: string | null;
+  /** The admin alert's Type line (default: from messageType and typeLabel). */
+  alert?: AdminAlertInfo;
   /** Called after each logged send, with the channel and final text. */
   onLogged?: (channel: MessageLog['channel'], text: string) => void;
   /** Extra controls above the message, e.g. a template picker; as a function, told whether the text was edited. */
@@ -55,7 +59,7 @@ export interface SendMessageDialogProps {
 /** The one Send Message modal: editable message, WhatsApp, and the optional details to the admin. */
 export function SendMessageDialog({
   open, onOpenChange, title = 'Send Message', sponsorId, sponsorName, phone, extraChannels, messageType, typeLabel,
-  initialText, relatedEventId, relatedDonationId, occurrenceDate, contactName, sendLabel = 'Send on WhatsApp', occasionId, occasionType, occasionTitle, onLogged, children, blockReason, editContactHref, onEditContact,
+  initialText, relatedEventId, relatedDonationId, occurrenceDate, contactName, sendLabel = 'Send on WhatsApp', occasionId, occasionType, occasionTitle, alert, onLogged, children, blockReason, editContactHref, onEditContact,
 }: SendMessageDialogProps) {
   const { appUser } = useAuth();
   const [settings, setSettings] = useState<MessagingSettings>(messagingSettingsFrom(null));
@@ -63,18 +67,25 @@ export function SendMessageDialog({
   const [notifyAdmin, setNotifyAdmin] = useState(true);
   const [sentLog, setSentLog] = useState<MessageLog | null>(null);
   const [sentText, setSentText] = useState('');
-  const [adminDone, setAdminDone] = useState(false);
+  const [adminState, setAdminState] = useState<'sent' | 'failed' | 'queued' | 'off' | 'busy' | null>(null);
+  const [adminError, setAdminError] = useState<string | null>(null);
   const [apiBusy, setApiBusy] = useState(false);
   const [apiError, setApiError] = useState('');
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    setSentLog(null); setAdminDone(false); setApiError(''); setCopied(false);
+    setSentLog(null); setAdminState(null); setAdminError(null); setApiError(''); setCopied(false);
     loadWishContext().then((c) => { setSettings(c.messaging); setNotifyAdmin(c.messaging.notifyAdminDefault); });
   }, [open]);
 
   useEffect(() => { if (initialText != null) setText(initialText); }, [initialText]);
+
+  // The admin alert for the message sent from this dialog (sent by the shared alert flow).
+  const sentLogId = sentLog?.id;
+  useEffect(() => subscribeAdminAlerts((e) => {
+    if (e.logId === sentLogId) { setAdminState(e.status); setAdminError(e.error || null); }
+  }), [sentLogId]);
 
   const employee = appUser?.full_name || appUser?.email || 'Staff';
   const by = { id: appUser?.id, name: employee };
@@ -95,19 +106,10 @@ export function SendMessageDialog({
     relatedEventId, relatedDonationId, occasionId, occasionType, occurrenceDate: occurrence, recipient: 'sponsor' as const, by,
   };
 
-  const adminMessage = () => buildAdminNotification({
-    sponsorName, sponsorPhone: phone || null, typeLabel, occurrenceDate: occurrence,
-    message: sentText || text, employee, sentAt: new Date(), occasion: occasionTitle, contactName,
-  });
-  const adminBase = () => ({
-    sponsorId, sponsorName, sponsorPhone: phone, messageType: 'admin_notification' as const,
-    typeLabel: `Details to admin: ${typeLabel}`, relatedEventId, relatedDonationId, occasionId, occasionType, occurrenceDate: occurrence,
-    messageText: adminMessage(), recipient: 'admin' as const, recipientPhone: settings.adminNumber, by,
-  });
-
   async function logged(channel: MessageLog['channel'], status: MessageLog['status'], extra: { errorMessage?: string; providerMessageId?: string } = {}) {
     setSentText(text);
-    const log = await logMessage({ ...base, messageText: text, recipientPhone: number, channel, status, ...extra });
+    // One admin alert per sponsor message, after it is sent (lib/admin-alert-client); unticked = none.
+    const log = await logMessage({ ...base, messageText: text, recipientPhone: number, channel, status, alert: notifyAdmin ? alert : false, ...extra });
     if (status !== 'failed') { setSentLog(log); onLogged?.(channel, text); }
     return log;
   }
@@ -118,7 +120,7 @@ export function SendMessageDialog({
     logged('whatsapp_link', 'opened');
   }
 
-  /** Automatic mode: sends sponsor and admin messages with no further clicks. */
+  /** Automatic mode: sends the sponsor message; the admin alert follows from the server. */
   async function sendAutomatic() {
     setApiBusy(true); setApiError('');
     if (!number) { warnInvalidPhone(editContact); setApiBusy(false); return; }
@@ -131,20 +133,8 @@ export function SendMessageDialog({
       setApiBusy(false);
       return;
     }
-    const log = await logged('whatsapp_api', 'sent', { providerMessageId: result.messageId });
-    if (notifyAdmin) {
-      const message = adminMessage();
-      const admin = await sendViaApi(settings.adminNumber, message);
-      await logMessage({ ...adminBase(), messageText: message, channel: 'whatsapp_api', status: admin.success ? 'sent' : 'failed', errorMessage: admin.error, providerMessageId: admin.messageId });
-      if (admin.success) { setAdminDone(true); if (log) await markAdminNotified(log.id); }
-    }
+    await logged('whatsapp_api', 'sent', { providerMessageId: result.messageId });
     setApiBusy(false);
-  }
-
-  function onAdminLinkClick() {
-    logMessage({ ...adminBase(), channel: 'whatsapp_link', status: 'opened' });
-    if (sentLog) markAdminNotified(sentLog.id);
-    setAdminDone(true);
   }
 
   async function copy() {
@@ -176,7 +166,6 @@ export function SendMessageDialog({
       </Button>
     </PhoneLink>
   );
-  const adminLink = buildWhatsAppUrl(settings.adminNumber, sentLog ? adminMessage() : '');
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -212,7 +201,7 @@ export function SendMessageDialog({
           <div className="flex items-start gap-2">
             <Checkbox id="notify-admin" checked={notifyAdmin} onCheckedChange={(v) => setNotifyAdmin(v === true)} className="mt-0.5" />
             <Label htmlFor="notify-admin" className="cursor-pointer font-normal">
-              Also send sponsor details to Admin ({settings.adminName} – {displayPhone(settings.adminNumber)})
+              Notify admin after the message is sent · நிர்வாகிக்கு தெரிவிக்கவும்
             </Label>
           </div>
 
@@ -269,14 +258,18 @@ export function SendMessageDialog({
           {sentLog && (
             <div className="rounded-lg border border-success/30 bg-success/10 p-3 space-y-2 text-sm">
               <div className="flex items-center gap-1.5 text-success font-medium"><CheckCircle2 className="h-4 w-4" />Sponsor message done</div>
-              {notifyAdmin && !adminDone && !automatic && (
-                <PhoneLink href={adminLink} newTab onClick={onAdminLinkClick} editHref="/settings">
-                  <Button size="sm" className="bg-green-600 hover:bg-green-700 text-white">
-                    <MessageCircle className="h-4 w-4 mr-1.5" />Send details to Admin
-                  </Button>
-                </PhoneLink>
+              {notifyAdmin && !adminState && sentLog.status === 'opened' && (
+                <div className="text-muted-foreground">After you confirm it was sent, you can notify the admin.</div>
               )}
-              {adminDone && <div className="text-muted-foreground">Details sent to {settings.adminName}.</div>}
+              {adminState === 'queued' && <div className="text-muted-foreground">Use “Notify admin” at the bottom of the screen.</div>}
+              {adminState === 'sent' && <div className="text-muted-foreground">Admin notified.</div>}
+              {adminState === 'off' && <div className="text-muted-foreground">Admin alerts are off for this message type.</div>}
+              {adminState === 'failed' && (
+                <div className="flex flex-wrap items-center gap-2 text-destructive">
+                  <span>Admin alert not sent{adminError ? `: ${adminError}` : ''}.</span>
+                  <Button size="sm" variant="outline" onClick={() => { setAdminState(null); resendAdminAlert(sentLog.id); }}>Resend to admin</Button>
+                </div>
+              )}
             </div>
           )}
         </div>

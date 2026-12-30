@@ -88,7 +88,8 @@ export function EventWishesCard({ sponsors, events, today, starToday, starTomorr
         sponsorId: w.sponsor.sponsor_id, sponsorName: w.sponsor.name, sponsorPhone: phone, monthlySponsorId: w.sponsor.id, sponsorCategory: 'monthly',
         messageType: 'event_wish', typeLabel: `Monthly Event Wish – ${w.events.map((e) => e.label.en).join(' & ')}`,
         relatedEventId: `obs:${w.sponsor.id}`, occurrenceDate: date, messageText: message, recipient: 'sponsor', recipientPhone: whatsappNumber(phone),
-        channel: 'whatsapp_link', status: 'opened', by: { id: appUser?.id, name: appUser?.full_name || appUser?.email },
+        channel: 'whatsapp_link', status: 'opened', alert: { kind: 'monthly_event', event: w.events.map((e) => e.label.en).join(' & ') },
+        by: { id: appUser?.id, name: appUser?.full_name || appUser?.email },
       });
     }
     loadSent();

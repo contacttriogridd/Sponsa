@@ -13,6 +13,7 @@ import { daysBetween, formatStarDate, todayIst, whenLabel, parentIdOf } from '@/
 import { loadWishContext, pickStarTemplate, starDayVariables, whatsappNumber, type WishContext } from '@/lib/star-wish';
 import { buildWhatsAppUrl } from '@/lib/whatsapp';
 import { notifyDrawerDataChanged } from '@/lib/drawer-store';
+import type { AdminAlertInfo } from '@/lib/admin-alert';
 import type { MonthlySponsor } from '@/lib/types';
 
 interface SendWishButtonProps {
@@ -51,6 +52,8 @@ export function SendWishButton({ sponsor, starDate, size = 'sm' }: SendWishButto
   }, [sponsor.phone, sponsor.sponsor_id]);
 
   const phone = sponsor.phone || linkedPhone;
+  // Admin alert: "Star Day Wishes (Priya, Daughter)" for a family member, else "Star Day Wishes".
+  const alertInfo: AdminAlertInfo = { kind: 'star_day', person: sponsor.family_of ? sponsor.name : null, relation: sponsor.family_of?.relationship || null };
   const number = whatsappNumber(phone);
   const composed = useMemo(() => {
     if (!ctx) return null;
@@ -73,7 +76,7 @@ export function SendWishButton({ sponsor, starDate, size = 'sm' }: SendWishButto
     logMessage({
       sponsorId: sponsor.sponsor_id, sponsorName: sponsor.name, sponsorPhone: phone, messageType: 'event_wish', typeLabel: 'Star Day Wish',
       relatedEventId: `star:${sponsor.id}`, occurrenceDate: starDate, messageText: message, recipient: 'sponsor', recipientPhone: number,
-      channel: 'whatsapp_link', status: 'opened', by: { id: appUser?.id, name: appUser?.full_name || appUser?.email },
+      channel: 'whatsapp_link', status: 'opened', alert: alertInfo, by: { id: appUser?.id, name: appUser?.full_name || appUser?.email },
     });
   }
 
@@ -123,6 +126,7 @@ export function SendWishButton({ sponsor, starDate, size = 'sm' }: SendWishButto
         initialText={composed?.text ?? null}
         relatedEventId={`star:${sponsor.id}`}
         occurrenceDate={starDate}
+        alert={alertInfo}
         onLogged={(channel, text) => logWish(channel === 'copy' ? 'copy' : 'whatsapp', text)}
       />
     </div>

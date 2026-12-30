@@ -83,6 +83,7 @@ export function ThankYouDialog({ sponsor, donation, onOpenChange, onSent, relate
         typeLabel={donation ? `Donation Thanks – ${normalizeDonationType(donation.type)} (${donationSummary(donation)})` : 'Donation Thanks'}
         initialText={text}
         relatedDonationId={donation?.id}
+        alert={donation ? { kind: 'donation_thanks', category: normalizeDonationType(donation.type), amount: Number(donation.amount), date: donation.donation_date } : undefined}
         relatedEventId={relatedEventId}
         occurrenceDate={occurrenceDate || donation?.donation_date}
         sendLabel="Open WhatsApp"

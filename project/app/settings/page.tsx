@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Save, MessageCircle, Users, FileText, Settings2, CalendarDays, History, Trash2, Sparkles, HeartHandshake, Network, UserX, PartyPopper } from 'lucide-react';
+import { Save, MessageCircle, Users, FileText, Settings2, CalendarDays, History, Trash2, Sparkles, HeartHandshake, Network, UserX, PartyPopper, BellRing } from 'lucide-react';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { PushNotificationsCard } from '@/components/shared/PushNotificationsCard';
 import { DonationContactSettings } from '@/components/settings/DonationContactSettings';
@@ -22,6 +22,7 @@ import { DEFAULT_STAR_REMINDER_DAYS } from '@/lib/monthly-sponsors';
 import { DEFAULT_LUNAR_REMINDER_DAYS } from '@/lib/monthly-reminders';
 import { formatSentAt, messagingSettingsFrom, type MessagingSettings } from '@/lib/messaging';
 import { clearWishContext } from '@/lib/star-wish';
+import { clearAdminAlertContext } from '@/lib/admin-alert-client';
 import { isWhatsAppConfigured } from '@/lib/whatsapp';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -126,6 +127,7 @@ export default function SettingsPage() {
     }
     setBusy(false);
     clearWishContext();
+    clearAdminAlertContext();
     if (message) { setError(message); return; }
     setMessaging((m) => ({ ...m, adminNumber }));
     setSaved(true);
@@ -133,6 +135,7 @@ export default function SettingsPage() {
   }
 
   const settingsLinks = [
+    { href: '/settings/admin-notifications', icon: BellRing, label: 'Admin Notifications · நிர்வாகி அறிவிப்புகள்', desc: '"Message Sent" alert to admins after every sponsor message: admins, types, template, test (admin)' },
     { href: '/settings/whatsapp', icon: MessageCircle, label: 'WhatsApp Settings', desc: 'Configure WhatsApp Business API' },
     { href: '/settings/templates', icon: FileText, label: 'Message Templates', desc: 'Thank-you note, birthday, anniversary and sponsorship templates' },
     { href: '/settings/occasion-types', icon: FileText, label: 'Occasion Types', desc: 'Birthday, anniversary, remembrance and other occasion choices' },
@@ -262,7 +265,7 @@ export default function SettingsPage() {
             </div>
             <div className="flex items-center gap-2 sm:col-span-2">
               <Switch id="notify-default" checked={messaging.notifyAdminDefault} onCheckedChange={(v) => setMessaging((m) => ({ ...m, notifyAdminDefault: v }))} disabled={!isAdmin} />
-              <Label htmlFor="notify-default" className="cursor-pointer">Notify admin by default</Label>
+              <Label htmlFor="notify-default" className="cursor-pointer">Notify admin by default (tick in the Send Message box; who and what: Settings → Admin Notifications)</Label>
             </div>
             <div className="flex items-center gap-2">
               <Switch id="daily-summary" checked={messaging.dailySummaryEnabled} onCheckedChange={(v) => setMessaging((m) => ({ ...m, dailySummaryEnabled: v }))} disabled={!isAdmin} />

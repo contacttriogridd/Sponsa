@@ -4,6 +4,8 @@ import { supabase } from '@/lib/supabase/client';
 import { notifyDrawerDataChanged } from '@/lib/drawer-store';
 import { CHANNEL_LABELS, MESSAGE_TYPE_LABELS } from '@/lib/messaging';
 import type { MessageLog, MessageType } from '@/lib/types';
+import { alertTypeParts, defaultAlertKind, type AdminAlertInfo } from '@/lib/admin-alert';
+import { startAdminAlert, type AlertLog } from '@/lib/admin-alert-client';
 
 /**
  * All message sending and logging. Manual mode opens a wa.me link and logs
@@ -35,6 +37,11 @@ export interface LogInput {
   errorMessage?: string | null;
   providerMessageId?: string | null;
   adminNotified?: boolean;
+  /**
+   * Sponsor messages: what the admin alert's Type line says (default: from the message
+   * type and its name). false = no admin alert for this message (unticked in the dialog).
+   */
+  alert?: AdminAlertInfo | false;
   by?: { id?: string | null; name?: string | null };
 }
 
@@ -99,8 +106,21 @@ async function applySponsorEffects(log: MessageLog) {
   await Promise.all(jobs);
 }
 
+/** Admin alert columns (migration 00043) for a sponsor message. */
+function alertColumns(input: LogInput): Record<string, unknown> {
+  if (input.recipient !== 'sponsor') return {};
+  if (input.alert === false) return { admin_alert_status: 'off' };
+  const info: AdminAlertInfo = input.alert || { kind: defaultAlertKind(input.messageType), label: input.typeLabel || MESSAGE_TYPE_LABELS[input.messageType] };
+  const parts = alertTypeParts(info);
+  return { alert_kind: info.kind, alert_type_name: parts.name, alert_type_details: parts.details || null, admin_alert_status: 'pending' };
+}
+
+/** Before migration 00043 the alert columns don't exist: log without them (no alert) rather than lose the message. */
+const missingColumn = (e: { code?: string; message?: string } | null) =>
+  !!e && (e.code === 'PGRST204' || e.code === '42703' || /alert_kind|alert_type|admin_alert/.test(e.message || ''));
+
 export async function logMessage(input: LogInput): Promise<MessageLog | null> {
-  const { data, error } = await supabase.from('message_logs').insert({
+  const row = {
     sponsor_id: input.sponsorId || null,
     sponsor_name: input.sponsorName || null,
     sponsor_phone: input.sponsorPhone || null,
@@ -129,10 +149,15 @@ export async function logMessage(input: LogInput): Promise<MessageLog | null> {
     admin_notified: input.adminNotified || false,
     sent_by: input.by?.id || null,
     sent_by_name: input.by?.name || null,
-  }).select().single();
+  };
+  let { data, error } = await supabase.from('message_logs').insert({ ...row, ...alertColumns(input) }).select().single();
+  if (missingColumn(error)) ({ data, error } = await supabase.from('message_logs').insert(row).select().single());
   if (error) return null;
   const log = data as MessageLog;
-  if (log.status === 'sent') await applySponsorEffects(log);
+  if (log.status === 'sent') {
+    await applySponsorEffects(log);
+    void startAdminAlert(log as AlertLog);
+  }
   if (log.status === 'opened') {
     const who = log.recipient === 'admin' ? 'the admin' : log.sponsor_name || 'the sponsor';
     setPending([...getPendingMessages(), { id: log.id, label: `${log.type_label || MESSAGE_TYPE_LABELS[log.message_type]} to ${who}`, openedAt: Date.now() }]);
@@ -150,7 +175,10 @@ export async function resolvePending(id: string, sent: boolean): Promise<void> {
 export async function confirmMessage(id: string, sent: boolean): Promise<void> {
   if (sent) {
     const { data } = await supabase.from('message_logs').update({ status: 'sent' }).eq('id', id).select().maybeSingle();
-    if (data) await applySponsorEffects(data as MessageLog);
+    if (data) {
+      await applySponsorEffects(data as MessageLog);
+      void startAdminAlert(data as AlertLog);
+    }
   } else {
     await supabase.from('message_logs').delete().eq('id', id);
   }

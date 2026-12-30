@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  buildAdminNotification, buildDailySummary, formatSentAt, formatTimeIST, isSummaryOverdue, messagingSettingsFrom, thanksStatus, wishMessageType,
+  buildDailySummary, formatSentAt, formatTimeIST, isSummaryOverdue, messagingSettingsFrom, thanksStatus, wishMessageType,
 } from '@/lib/messaging';
 import { normalizeIndianNumber, whatsappNumber } from '@/lib/phone';
 import { buildReminderItems, type ReminderSources } from '@/lib/today-reminders';
@@ -27,26 +27,6 @@ test('times are shown in IST', () => {
   assert.equal(formatTimeIST('2026-10-31T06:00:00Z'), '11:30 AM');
   assert.equal(formatSentAt('2026-10-31T06:00:00Z'), '31 Oct 2026, 11:30 AM');
   assert.equal(formatTimeIST('2026-10-30T18:45:00Z'), '12:15 AM');
-});
-
-test('admin notification has every field and survives URL encoding', () => {
-  const text = buildAdminNotification({
-    sponsorName: 'Dakshinesh S', sponsorPhone: '96295 22777', typeLabel: 'Birthday Wish', occurrenceDate: '2026-10-31',
-    message: 'அன்புள்ள Dakshinesh S', employee: 'Staff One', sentAt: new Date('2026-10-31T06:00:00Z'),
-  });
-  assert.equal(text, [
-    '🔔 *VP TRUST – Message Sent*', '👤 Sponsor: Dakshinesh S', '📞 Number: 96295 22777', '🎉 Type: Birthday Wish',
-    '📅 Date: 31 Oct 2026', '💬 Message: அன்புள்ள Dakshinesh S', '🧑‍💼 Sent by: Staff One at 11:30 AM',
-  ].join('\n'));
-  assert.equal(decodeURIComponent(encodeURIComponent(text)), text);
-});
-
-test('long messages are shortened in the admin notification', () => {
-  const text = buildAdminNotification({
-    sponsorName: 'A', sponsorPhone: null, typeLabel: 'T', occurrenceDate: '2026-10-31', message: 'x'.repeat(500), employee: 'E', sentAt: new Date(),
-  });
-  assert.ok(text.includes('x'.repeat(200) + '…') && !text.includes('x'.repeat(201)));
-  assert.ok(text.includes('Not saved'));
 });
 
 test('daily summary lists birthdays, anniversaries and recurring donation days', () => {

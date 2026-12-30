@@ -5,7 +5,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SendMessageDialog } from '@/components/shared/SendMessageDialog';
 import {
-  OCCASION_TEMPLATES, fillOccasionMessage, occasionContact, occasionMessageType, occasionSendLabel, occasionTemplateType, occasionTitle, occasionVariables,
+  OCCASION_TEMPLATES, fillOccasionMessage, occasionAlertInfo, occasionContact, occasionMessageType, occasionSendLabel, occasionTemplateType, occasionTitle, occasionVariables,
   type OccasionTemplateType,
 } from '@/lib/occasion-details';
 import { renderTemplate } from '@/lib/templates';
@@ -82,6 +82,7 @@ export function SponsorWishDialog({ sponsor, occasion, occasionDate, open, onOpe
       occasionId={occasion?.id}
       occasionType={occasion?.occasion_type_key || occasion?.occasion_type}
       occasionTitle={occasion ? occasionTitle(occasion, sponsor.full_name) : null}
+      alert={occasionAlertInfo(occasion)}
       onLogged={() => onSent?.()}
     >
       {templates.length > 0 && (

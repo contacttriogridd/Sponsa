@@ -1,6 +1,7 @@
 import { normalizeDonationType } from '@/lib/constants';
 import { formatDateLabel } from '@/lib/messaging';
 import type { OrganizationNames } from '@/lib/organization';
+import type { AdminAlertInfo } from '@/lib/admin-alert';
 import type { MessageType, SpecialOccasion, Sponsor } from '@/lib/types';
 
 // Pure (no Supabase): who an occasion is for, who to contact, and its message.
@@ -74,6 +75,22 @@ export function occasionTitle(o: OccasionLike, sponsorName: string): string {
   if (category === 'anniversary') return of ? `Wedding Anniversary – ${person}${of}` : `${person ? `${person}'s ` : ''}Wedding Anniversary`;
   const name = o.occasion_name_en || (o.occasion_type === 'Other' ? 'Special Day' : o.occasion_type);
   return `${name}${person && person.toLowerCase() !== sponsorName.trim().toLowerCase() ? ` – ${person}` : ''}${of}`;
+}
+
+/**
+ * The admin alert's Type line for an occasion message: "Birthday Wishes (Priya, Daughter)".
+ * The person and relation are shown only when the occasion is about a family member.
+ */
+export function occasionAlertInfo(o: OccasionLike | null | undefined): AdminAlertInfo {
+  if (!o) return { kind: 'other', label: 'Wish' };
+  const family = !!o.family_member_id || !isSelfRelation(o.relationship);
+  const who = family ? { person: o.person_name?.trim() || null, relation: isSelfRelation(o.relationship) ? null : o.relationship!.trim() } : {};
+  const category = occasionCategory(o);
+  if (occasionKeyOf(o) === 'star_birthday') return { kind: 'star_day', ...who };
+  if (category === 'birthday') return { kind: 'birthday', ...who };
+  if (category === 'anniversary') return { kind: 'anniversary', ...who };
+  if (category === 'remembrance') return { kind: 'memorial', ...who };
+  return { kind: 'occasion', label: o.occasion_name_en || (o.occasion_type === 'Other' ? 'Special Day' : o.occasion_type), ...who };
 }
 
 export function occasionSendLabel(o: OccasionLike | null | undefined): string {

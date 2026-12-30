@@ -79,25 +79,7 @@ export function wishMessageType(occasionType: string | null | undefined): Messag
   return 'event_wish';
 }
 
-export function buildAdminNotification(input: {
-  sponsorName: string; sponsorPhone: string | null; typeLabel: string; occurrenceDate: string;
-  message: string; employee: string; sentAt: Date;
-  /** For an occasion: e.g. "Arun's Birthday (Son of Ravi Kumar)" and who received it. */
-  occasion?: string | null; contactName?: string | null;
-}): string {
-  const preview = input.message.length > 200 ? `${input.message.slice(0, 200).trimEnd()}…` : input.message;
-  return [
-    '🔔 *VP TRUST – Message Sent*',
-    `👤 Sponsor: ${input.sponsorName}`,
-    ...(input.contactName && input.contactName !== input.sponsorName ? [`🙋 Contact: ${input.contactName}`] : []),
-    `📞 Number: ${input.sponsorPhone || 'Not saved'}`,
-    `🎉 Type: ${input.typeLabel}`,
-    ...(input.occasion ? [`🗓️ Occasion: ${input.occasion}`] : []),
-    `📅 Date: ${formatDateLabel(input.occurrenceDate)}`,
-    `💬 Message: ${preview}`,
-    `🧑‍💼 Sent by: ${input.employee} at ${formatTimeIST(input.sentAt)}`,
-  ].join('\n');
-}
+// The admin alert after a sponsor message ("🔔 VP TRUST – Message Sent") is in lib/admin-alert.ts.
 
 function summaryLine(item: ReminderItem, index: number): string {
   let label: string;

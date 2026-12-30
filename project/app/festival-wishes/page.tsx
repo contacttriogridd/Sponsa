@@ -277,6 +277,7 @@ export default function FestivalWishesPage() {
     messageType: 'festival_wish' as const, typeLabel: `${festival?.name_en} Wish`,
     festivalKey: festival?.key, festivalYear: year, sponsorCategory: p.category, language,
     occurrenceDate: getTodayIST(), messageText: text, recipient: 'sponsor' as const, recipientPhone: p.wa,
+    alert: { kind: 'festival' as const, event: festival?.name_en },
     by: { id: appUser?.id, name: appUser?.full_name || appUser?.email },
   });
 

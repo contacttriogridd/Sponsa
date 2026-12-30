@@ -101,7 +101,7 @@ export async function markDueSent(row: DueReminderRow, contact: DueContact, by: 
       relatedEventId: row.occasion_id ? `occ:${row.occasion_id}` : `due:${row.id}`, occasionId: row.occasion_id || undefined,
       occurrenceDate: row.due_date, messageText: extra.message, recipient: 'sponsor', recipientPhone: whatsappNumber(row.recipient_phone?.trim() || contact.phone),
       channel: extra.channel === 'cloud_api' ? 'whatsapp_api' : 'whatsapp_link', status: extra.channel === 'cloud_api' ? 'sent' : 'opened',
-      language: extra.language as never, by,
+      language: extra.language as never, alert: { kind: 'reminder', event: row.reason_label || row.reason_key, date: row.due_date }, by,
     }).catch(() => null);
   }
   notifyDrawerDataChanged();

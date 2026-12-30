@@ -14,6 +14,7 @@ import { DatePicker } from '@/components/shared/DatePicker';
 import { supabase } from '@/lib/supabase/client';
 import { CHANNEL_LABELS, MESSAGE_TYPE_LABELS, formatDateLabel, formatSentAt } from '@/lib/messaging';
 import { confirmMessage } from '@/lib/message-service';
+import { resendAdminAlert, subscribeAdminAlerts, type AlertLog } from '@/lib/admin-alert-client';
 import { useAuth } from '@/lib/auth-context';
 import type { MessageLog, MessageType } from '@/lib/types';
 import { downloadCsv } from '@/lib/export-download';
@@ -125,6 +126,9 @@ export default function MessageLogPage() {
                     {formatSentAt(l.sent_at)}{l.sent_by_name ? ` by ${l.sent_by_name}` : ''} · to {l.recipient === 'admin' ? 'admin' : 'sponsor'}{l.recipient_phone ? ` (+${l.recipient_phone})` : ''} · for {formatDateLabel(l.occurrence_date)}
                   </div>
                 </button>
+                {l.recipient === 'sponsor' && (l.status === 'sent' || l.status === 'delivered') && (l as AlertLog).admin_alert_status && (
+                  <AdminAlertLine log={l as AlertLog} canWrite={canWrite} onChanged={load} />
+                )}
                 {l.status === 'opened' && canWrite && (
                   <div className="flex items-center gap-2 mt-2 text-sm">
                     <span className="text-muted-foreground">Was it sent?</span>
@@ -144,5 +148,29 @@ export default function MessageLogPage() {
         )}
       </div>
     </AppLayout>
+  );
+}
+
+const ALERT_LABELS: Record<string, string> = {
+  pending: 'Admin alert pending', sending: 'Admin alert sending…', sent: 'Admin notified ✓', failed: 'Admin alert failed', skipped: 'Admin alert skipped', off: 'Admin alert off',
+};
+
+/** The sponsor message's admin alert, with "Resend to admin" when it failed or was skipped. */
+function AdminAlertLine({ log, canWrite, onChanged }: { log: AlertLog; canWrite: boolean; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false);
+  useEffect(() => subscribeAdminAlerts((e) => { if (e.logId === log.id) { setBusy(false); onChanged(); } }), [log.id, onChanged]);
+  const status = log.admin_alert_status || '';
+  const retry = status === 'failed' || status === 'skipped' || status === 'pending';
+  return (
+    <div className="flex flex-wrap items-center gap-2 mt-2 text-sm">
+      <span className={status === 'failed' ? 'text-destructive' : status === 'sent' ? 'text-success' : 'text-muted-foreground'}>
+        {ALERT_LABELS[status] || status}{status === 'failed' && log.admin_alert_error ? `: ${log.admin_alert_error}` : ''}
+      </span>
+      {retry && canWrite && (
+        <Button size="sm" variant="outline" className="h-7" disabled={busy} onClick={async () => { setBusy(true); await resendAdminAlert(log.id); setBusy(false); onChanged(); }}>
+          {status === 'pending' ? 'Notify admin' : 'Resend to admin'}
+        </Button>
+      )}
+    </div>
   );
 }

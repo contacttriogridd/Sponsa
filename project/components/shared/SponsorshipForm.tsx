@@ -17,7 +17,9 @@ import { RepeatFields, repeatPayload, type RepeatValue } from './RepeatFields';
 import { renderTemplate } from '@/lib/templates';
 import { useOrganizationNames } from '@/lib/use-organization-names';
 import { PhoneLink } from '@/components/shared/PhoneLink';
-import { buildCallLink } from '@/lib/phone';
+import { buildCallLink, whatsappNumber } from '@/lib/phone';
+import { logMessage } from '@/lib/message-service';
+import { getTodayIST } from '@/lib/dateHelpers';
 
 // How each request type is described in the suggested WhatsApp message.
 const REQUEST_PHRASES: Record<string, string> = {
@@ -175,13 +177,14 @@ Warm regards,
     if (isEdit && request) {
       await supabase.from('sponsorship_requests').update({ status: 'contacted' }).eq('id', request.id);
     }
-    await supabase.from('sponsors').update({ last_contact_date: new Date().toISOString().split('T')[0] }).eq('id', sponsor.id);
-    await supabase.from('interactions').insert({
-      sponsor_id: sponsor.id,
-      type: 'whatsapp',
-      summary: 'Sponsorship request sent via WhatsApp',
-      interaction_date: new Date().toISOString(),
-      conducted_by: appUser?.id || null,
+    // Logged like every message: once staff confirm it was sent, the timeline entry,
+    // last contact date and the admin alert follow (lib/message-service).
+    const phone = sponsor.whatsapp || sponsor.phone;
+    await logMessage({
+      sponsorId: sponsor.id, sponsorName: sponsor.full_name, sponsorPhone: phone, messageType: 'sponsorship_request',
+      typeLabel: 'Sponsorship Request', occasionId: occasion?.id || null, occurrenceDate: form.special_date || getTodayIST(),
+      messageText: form.message, recipient: 'sponsor', recipientPhone: whatsappNumber(phone), channel: 'whatsapp_link', status: 'opened',
+      alert: { kind: 'sponsorship_request', label: 'Sponsorship Request' }, by: { id: appUser?.id, name: appUser?.full_name || appUser?.email },
     });
   }
 
